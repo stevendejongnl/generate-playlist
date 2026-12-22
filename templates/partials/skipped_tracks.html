@@ -20,8 +20,7 @@
     <button class="btn btn-danger btn-sm"
             hx-post="/api/blacklist/tracks"
             hx-vals='{"value": "{{ tid }}"}'
-            hx-target="#blacklist-count"
-            hx-swap="innerHTML"
+            hx-swap="none"
             hx-on::after-request="if(event.detail.successful) this.textContent='Blocked'">
         Block
     </button>

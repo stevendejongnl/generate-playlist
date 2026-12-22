@@ -192,3 +192,36 @@ async def test_blacklist_page_renders_single_add_panel(client):
     assert response.status_code == 200
     assert response.text.count('id="browse-panel"') == 1
     assert "Block something" in response.text
+
+
+@pytest.mark.asyncio
+async def test_block_button_on_skipped_track_points_at_nothing_missing(client, db_session, sample_user):
+    from playlist_generator.models.track_cache import PlayHistory, TrackCache
+
+    db_session.add(TrackCache(spotify_track_id="skipme", track_name="Skip Me", artist_name="A", duration_ms=1))
+    db_session.add(PlayHistory(
+        user_id=sample_user.id, spotify_track_id="skipme", played_at="2026-05-10T10:18:00Z",
+        actual_play_ms=1000, play_percentage=0.0, was_skipped=1,
+    ))
+    await db_session.commit()
+
+    response = await client.get("/api/skips/detect")
+
+    assert "Skip Me" in response.text
+    assert 'hx-post="/api/blacklist/tracks"' in response.text
+    assert "hx-target" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_blocking_a_track_by_id_adds_it_to_the_blacklist(client, db_session, sample_user):
+    from sqlalchemy import select
+
+    from playlist_generator.models.blacklist import BlacklistTrack
+
+    client.spotify.known_tracks["skipme"] = api_track("skipme", name="Skip Me")
+
+    response = await client.post("/api/blacklist/tracks", data={"value": "skipme"})
+
+    assert response.status_code == 200
+    rows = (await db_session.execute(select(BlacklistTrack).where(BlacklistTrack.user_id == sample_user.id))).scalars().all()
+    assert [row.spotify_track_id for row in rows] == ["skipme"]
