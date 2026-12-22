@@ -1,3 +1,9 @@
+## [1.9.3](https://github.com/stevendejongnl/generate-playlist/compare/v1.9.2...v1.9.3) (2026-12-22)
+
+### Bug Fixes
+
+* make the Block button on the Skips page work ([da78040](https://github.com/stevendejongnl/generate-playlist/commit/da7804017574d03fc083a497023968dd088161f1)), closes [#blacklist-count](https://github.com/stevendejongnl/generate-playlist/issues/blacklist-count)
+
 ## [1.9.2](https://github.com/stevendejongnl/generate-playlist/compare/v1.9.1...v1.9.2) (2026-12-22)
 
 ### Bug Fixes
