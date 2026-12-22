@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 
 from playlist_generator.database import get_db
 from playlist_generator.dependencies import get_current_user, get_current_user_or_none
@@ -18,6 +18,7 @@ from playlist_generator.services import base_list as base_list_service
 from playlist_generator.services import blacklist as blacklist_service
 from playlist_generator.services import cover_image as cover_service
 from playlist_generator.services import skips as skips_service
+from playlist_generator.services import summary as summary_service
 
 logger = logging.getLogger(__name__)
 
@@ -35,11 +36,13 @@ def set_templates(t: Jinja2Templates) -> None:
 async def index(
     request: Request,
     user: Annotated[User | None, Depends(get_current_user_or_none)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> Response:
     assert templates is not None
     if user:
+        summary = await summary_service.summarize(user, db)
         return templates.TemplateResponse(
-            request, "pages/dashboard.html", {"user": user}
+            request, "pages/dashboard.html", {"user": user, "summary": summary}
         )
     return templates.TemplateResponse(request, "pages/landing.html")
 
@@ -105,22 +108,9 @@ async def targets_page(
 
 
 @router.get("/generate")
-async def generate_page(
-    request: Request,
-    user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> Response:
-    assert templates is not None
-    result = await db.execute(
-        select(TargetPlaylist)
-        .where(TargetPlaylist.user_id == user.id)
-        .order_by(TargetPlaylist.is_default.desc(), TargetPlaylist.added_at.desc())
-    )
-    targets = list(result.scalars().all())
-    return templates.TemplateResponse(
-        request, "pages/generate.html",
-        {"user": user, "targets": targets},
-    )
+async def generate_page() -> Response:
+    """Generating lives on the home page now. Old links and bookmarks still work."""
+    return RedirectResponse(url="/", status_code=303)
 
 
 @router.get("/history")

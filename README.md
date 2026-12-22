@@ -2,16 +2,32 @@
 
 Multi-user web app that generates curated Spotify playlists from your favourite tracks and playlists.
 
+## How it works
+
+Open the home page and press **Preview mix**. The page first tells you what goes into the mix, in plain words:
+
+- **From**: your source playlists, your single source tracks, and your newest liked songs (default 30, set on *Sources*, 0 turns it off).
+- **Without**: everything on your blacklist (tracks and whole playlists).
+- **Written to**: your target playlist.
+
+The result is deduplicated and shuffled. The preview shows how many tracks each step added or removed, and warns you when something failed (a source playlist that could not load, or Discovery that Spotify refused). Nothing is written to Spotify until you press **Push to Spotify**, and then exactly the previewed tracks are written.
+
+![Home and preview](docs/screenshots/after-preview.png)
+
+Under **Advanced** you can set a maximum number of tracks or minutes, and add new music (Spotify recommendations) as a percentage or a fixed number.
+
 ## Features
 
-- **Spotify OAuth login** — your Spotify account is your identity
-- **Source management** — curate individual tracks and playlists as your base mix
-- **Blacklist** — block tracks or entire playlists from ever appearing
-- **Playlist generation** — deduplicate, shuffle, and push to a target Spotify playlist
-- **Discovery** — optionally add Spotify recommendations (percentage or fixed count)
-- **Limits** — set max tracks and/or max minutes
-- **Cover art** — configurable text-based covers or AI-generated art (OpenAI DALL-E)
-- **Generation history** — track what was generated and when
+- **Spotify OAuth login**: your Spotify account is your identity
+- **Sources**: playlists, single tracks, and your newest liked songs
+- **Blacklist**: block tracks or entire playlists from ever appearing
+- **Preview, then push**: see the exact mix and any warnings before it is written
+- **Discovery**: optionally add Spotify recommendations (percentage or fixed count)
+- **Limits**: set max tracks and/or max minutes
+- **Skips**: find tracks you skip and block them with one click
+- **Cover art and History**: under your name in the menu (profile page)
+
+![Sources](docs/screenshots/after-sources.png)
 
 ## Quick Start
 
@@ -43,7 +59,7 @@ uv run uvicorn playlist_generator.main:app --port 5000 --reload
 ## Tests
 
 ```bash
-uv run pytest        # 54 Python tests
-npm test             # 6 TypeScript tests
+uv run pytest        # Python tests
+npm test             # TypeScript tests
 npm run typecheck    # Type checking
 ```

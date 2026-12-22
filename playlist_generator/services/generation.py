@@ -2,7 +2,7 @@ import asyncio
 import logging
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import spotipy
 from sqlalchemy import select
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from playlist_generator.models.base_list import BaseTrack, BasePlaylist
 from playlist_generator.models.blacklist import BlacklistTrack, BlacklistPlaylist
 from playlist_generator.models.history import GenerationHistory, GenerationHistoryTrack
+from playlist_generator.models.user import User
 
 logger = logging.getLogger(__name__)
 
@@ -25,10 +26,23 @@ class TrackInfo:
 
 
 @dataclass
+class CollectedSources:
+    tracks: list[TrackInfo]
+    liked_count: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
 class GenerationResult:
     tracks: list[TrackInfo]
     total_duration_ms: int
     discovery_count: int
+    # How the mix came to be, so the preview can explain it.
+    source_count: int = 0  # unique tracks found in sources (incl. liked), before the blacklist
+    liked_count: int = 0  # how many of those came from liked songs
+    blocked_count: int = 0  # removed by the blacklist
+    limited_count: int = 0  # dropped by max tracks / max minutes
+    warnings: list[str] = field(default_factory=list)
 
 
 async def _fetch_playlist_tracks(
@@ -51,17 +65,65 @@ async def _fetch_playlist_tracks(
     return all_tracks
 
 
+def _track_from_api(track: dict, is_discovery: bool = False) -> TrackInfo:
+    artists = track.get("artists") or []
+    return TrackInfo(
+        spotify_id=track["id"],
+        name=track.get("name", ""),
+        artist=", ".join(a["name"] for a in artists),
+        duration_ms=track.get("duration_ms", 0),
+        is_discovery=is_discovery,
+    )
+
+
+async def _fetch_liked_tracks(count: int, spotify: spotipy.Spotify) -> list[dict]:
+    """Fetch the newest liked songs. Spotify allows at most 50 per request."""
+    liked: list[dict] = []
+    offset = 0
+    while len(liked) < count:
+        page = await asyncio.to_thread(
+            spotify.current_user_saved_tracks, limit=min(50, count - len(liked)), offset=offset
+        )
+        items = page.get("items", [])
+        for item in items:
+            track = item.get("track")
+            if track and track.get("id"):
+                liked.append(track)
+        if not items or not page.get("next"):
+            break
+        offset += len(items)
+    return liked[:count]
+
+
+async def _collect_liked_tracks(
+    liked_songs_count: int, spotify: spotipy.Spotify, seen: set[str], pool: list[TrackInfo]
+) -> tuple[int, list[str]]:
+    """Add the newest liked songs to the pool. Returns (added count, warnings)."""
+    if liked_songs_count <= 0:
+        return 0, []
+    try:
+        liked = await _fetch_liked_tracks(liked_songs_count, spotify)
+    except Exception:
+        logger.warning("Failed to fetch liked songs", exc_info=True)
+        return 0, ["Could not load your liked songs. Spotify did not answer, or the app has no access to your library."]
+    added = 0
+    for track in liked:
+        if track["id"] not in seen:
+            seen.add(track["id"])
+            pool.append(_track_from_api(track))
+            added += 1
+    return added, []
+
+
 async def _collect_base_tracks(
-    user_id: str, spotify: spotipy.Spotify, db: AsyncSession
-) -> list[TrackInfo]:
-    """Collect all tracks from the user's base list (individual tracks + playlist tracks)."""
+    user_id: str, spotify: spotipy.Spotify, db: AsyncSession, liked_songs_count: int = 0
+) -> CollectedSources:
+    """Collect tracks from the user's sources: single tracks, playlists and liked songs."""
     pool: list[TrackInfo] = []
     seen: set[str] = set()
+    warnings: list[str] = []
 
-    # 1. Individual tracks from the database
-    result = await db.execute(
-        select(BaseTrack).where(BaseTrack.user_id == user_id)
-    )
+    result = await db.execute(select(BaseTrack).where(BaseTrack.user_id == user_id))
     for bt in result.scalars().all():
         if bt.spotify_track_id not in seen:
             seen.add(bt.spotify_track_id)
@@ -72,37 +134,32 @@ async def _collect_base_tracks(
                 duration_ms=bt.duration_ms or 0,
             ))
 
-    # 2. Tracks from base playlists
-    result = await db.execute(
-        select(BasePlaylist).where(BasePlaylist.user_id == user_id)
-    )
-    playlists = result.scalars().all()
-
-    for bp in playlists:
+    result = await db.execute(select(BasePlaylist).where(BasePlaylist.user_id == user_id))
+    for bp in result.scalars().all():
         try:
             tracks = await _fetch_playlist_tracks(bp.spotify_playlist_id, spotify)
-            for t in tracks:
-                tid = t["id"]
-                if tid not in seen:
-                    seen.add(tid)
-                    artists = t.get("artists", [])
-                    pool.append(TrackInfo(
-                        spotify_id=tid,
-                        name=t.get("name", ""),
-                        artist=", ".join(a["name"] for a in artists) if artists else "",
-                        duration_ms=t.get("duration_ms", 0),
-                    ))
         except Exception:
             logger.warning("Failed to fetch tracks from playlist %s", bp.spotify_playlist_id)
+            name = bp.playlist_name or bp.spotify_playlist_id
+            warnings.append(f'Source playlist "{name}" could not be loaded and was skipped.')
+            continue
+        for t in tracks:
+            if t["id"] not in seen:
+                seen.add(t["id"])
+                pool.append(_track_from_api(t))
 
-    return pool
+    liked_count, liked_warnings = await _collect_liked_tracks(liked_songs_count, spotify, seen, pool)
+    warnings.extend(liked_warnings)
+
+    return CollectedSources(tracks=pool, liked_count=liked_count, warnings=warnings)
 
 
 async def _build_blacklist_set(
     user_id: str, spotify: spotipy.Spotify, db: AsyncSession
-) -> set[str]:
-    """Build a set of all blacklisted track IDs."""
+) -> tuple[set[str], list[str]]:
+    """Build a set of all blacklisted track IDs, plus warnings for playlists that failed."""
     blocked: set[str] = set()
+    warnings: list[str] = []
 
     # Individually blacklisted tracks
     result = await db.execute(
@@ -123,8 +180,10 @@ async def _build_blacklist_set(
                     blocked.add(t["id"])
         except Exception:
             logger.warning("Failed to fetch blacklist playlist %s", bp.spotify_playlist_id)
+            name = bp.playlist_name or bp.spotify_playlist_id
+            warnings.append(f'Blocked playlist "{name}" could not be loaded, so its tracks are not blocked.')
 
-    return blocked
+    return blocked, warnings
 
 
 async def _get_recommendations(
@@ -132,10 +191,12 @@ async def _get_recommendations(
     blacklist: set[str],
     count: int,
     spotify: spotipy.Spotify,
-) -> list[TrackInfo]:
-    """Get discovery tracks via Spotify's recommendations API."""
+) -> tuple[list[TrackInfo], list[str]]:
+    """Get discovery tracks via Spotify's recommendations API.
+
+    Returns (tracks, warnings). A failing or empty answer is reported, not hidden."""
     if not seed_pool or count <= 0:
-        return []
+        return [], []
 
     discovery: list[TrackInfo] = []
     existing_ids = {t.spotify_id for t in seed_pool} | blacklist
@@ -144,36 +205,32 @@ async def _get_recommendations(
 
     while len(discovery) < count and attempts < max_attempts:
         attempts += 1
-        # Sample up to 5 seed tracks (Spotify's limit)
         seeds = random.sample(seed_pool, min(5, len(seed_pool)))
-        seed_ids = [s.spotify_id for s in seeds]
         remaining = count - len(discovery)
 
         try:
             result = await asyncio.to_thread(
                 spotify.recommendations,
-                seed_tracks=seed_ids,
+                seed_tracks=[s.spotify_id for s in seeds],
                 limit=min(remaining, 100),
             )
-            for t in result.get("tracks", []):
-                tid = t.get("id")
-                if tid and tid not in existing_ids:
-                    existing_ids.add(tid)
-                    artists = t.get("artists", [])
-                    discovery.append(TrackInfo(
-                        spotify_id=tid,
-                        name=t.get("name", ""),
-                        artist=", ".join(a["name"] for a in artists) if artists else "",
-                        duration_ms=t.get("duration_ms", 0),
-                        is_discovery=True,
-                    ))
-                    if len(discovery) >= count:
-                        break
         except Exception:
-            logger.warning("Recommendations call failed (attempt %d)", attempts)
-            break
+            logger.warning("Recommendations call failed (attempt %d)", attempts, exc_info=True)
+            return discovery, [
+                "Discovery failed: Spotify refused the recommendations request. "
+                "Spotify has closed this feature for many apps."
+            ]
+        for t in result.get("tracks", []):
+            tid = t.get("id")
+            if tid and tid not in existing_ids:
+                existing_ids.add(tid)
+                discovery.append(_track_from_api(t, is_discovery=True))
+                if len(discovery) >= count:
+                    break
 
-    return discovery
+    if not discovery:
+        return [], ["Discovery found no new tracks. Spotify returned nothing that is not already in your mix."]
+    return discovery, []
 
 
 def _apply_limits(
@@ -207,40 +264,39 @@ async def preview(
     discovery_value: float | None = None,
 ) -> GenerationResult:
     """Run the full generation pipeline without writing to Spotify."""
-    # 1. Collect
-    base_pool = await _collect_base_tracks(user_id, spotify, db)
+    user = await db.get(User, user_id)
+    liked_songs_count = user.liked_songs_count if user else 0
 
-    # 2. Blacklist
-    blacklist = await _build_blacklist_set(user_id, spotify, db)
+    sources = await _collect_base_tracks(user_id, spotify, db, liked_songs_count)
+    blacklist, blacklist_warnings = await _build_blacklist_set(user_id, spotify, db)
+    warnings = sources.warnings + blacklist_warnings
 
-    # 3. Filter
-    filtered = [t for t in base_pool if t.spotify_id not in blacklist]
+    filtered = [t for t in sources.tracks if t.spotify_id not in blacklist]
 
-    # 4. Discovery
     discovery_tracks: list[TrackInfo] = []
     if discovery_mode and discovery_value and discovery_value > 0:
         if discovery_mode == "percentage":
             discovery_count = max(1, int(len(filtered) * discovery_value / 100))
         else:  # fixed
             discovery_count = int(discovery_value)
-        discovery_tracks = await _get_recommendations(
+        discovery_tracks, discovery_warnings = await _get_recommendations(
             filtered, blacklist, discovery_count, spotify
         )
+        warnings.extend(discovery_warnings)
 
-    # 5. Combine and shuffle
-    all_tracks = filtered + discovery_tracks
-    random.shuffle(all_tracks)
-
-    # 6. Apply limits
-    all_tracks = _apply_limits(all_tracks, max_tracks, max_minutes)
-
-    total_ms = sum(t.duration_ms for t in all_tracks)
-    disc_count = sum(1 for t in all_tracks if t.is_discovery)
+    combined = filtered + discovery_tracks
+    random.shuffle(combined)
+    final = _apply_limits(combined, max_tracks, max_minutes)
 
     return GenerationResult(
-        tracks=all_tracks,
-        total_duration_ms=total_ms,
-        discovery_count=disc_count,
+        tracks=final,
+        total_duration_ms=sum(t.duration_ms for t in final),
+        discovery_count=sum(1 for t in final if t.is_discovery),
+        source_count=len(sources.tracks),
+        liked_count=sources.liked_count,
+        blocked_count=len(sources.tracks) - len(filtered),
+        limited_count=len(combined) - len(final),
+        warnings=warnings,
     )
 
 

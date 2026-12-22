@@ -1,45 +1,110 @@
 {% extends "layouts/base.html" %}
-{% block title %}Dashboard — {% endblock %}
+{% block title %}Generate — {% endblock %}
+
+{% macro count(n, one, many) %}{{ n }} {{ one if n == 1 else many }}{% endmacro %}
 
 {% block content %}
-<h1>Welcome back, {{ user.display_name or 'there' }}</h1>
-<p class="text-muted" style="margin-bottom: 1.5rem;">What do you want to do?</p>
+<h1>Generate your mix</h1>
+<p class="text-muted" style="margin-bottom: 1.5rem;">Your sources, minus your blacklist, shuffled into one playlist.</p>
 
-<div class="dash-grid">
-    <a href="/base-list" class="dash-card">
-        <span class="dash-card-icon">&#9835;</span>
-        <span class="dash-card-title">Sources</span>
-        <span class="dash-card-desc">Manage tracks and playlists that feed your mix</span>
-    </a>
-    <a href="/blacklist" class="dash-card">
-        <span class="dash-card-icon">&#10005;</span>
-        <span class="dash-card-title">Blacklist</span>
-        <span class="dash-card-desc">Block tracks or playlists you never want included</span>
-    </a>
-    <a href="/targets" class="dash-card">
-        <span class="dash-card-icon">&#9654;</span>
-        <span class="dash-card-title">Targets</span>
-        <span class="dash-card-desc">Choose which Spotify playlist to write to</span>
-    </a>
-    <a href="/generate" class="dash-card">
-        <span class="dash-card-icon">&#9889;</span>
-        <span class="dash-card-title">Generate</span>
-        <span class="dash-card-desc">Build and push a playlist with your settings</span>
-    </a>
-    <a href="/cover-image" class="dash-card">
-        <span class="dash-card-icon">&#9733;</span>
-        <span class="dash-card-title">Cover Art</span>
-        <span class="dash-card-desc">Design and upload a playlist cover image</span>
-    </a>
-    <a href="/skips" class="dash-card">
-        <span class="dash-card-icon">&#9197;</span>
-        <span class="dash-card-title">Skips</span>
-        <span class="dash-card-desc">Find tracks you skipped and block them</span>
-    </a>
-    <a href="/history" class="dash-card">
-        <span class="dash-card-icon">&#8634;</span>
-        <span class="dash-card-title">History</span>
-        <span class="dash-card-desc">See past generations and their stats</span>
-    </a>
+{% if not summary.targets %}
+<div class="alert alert-warning">
+    Pick the playlist to write to first. <a href="/targets">Choose a target playlist</a>.
 </div>
+{% elif not summary.has_sources %}
+<div class="alert alert-warning">
+    The mix has nothing to draw from yet. <a href="/base-list">Add a source</a>.
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>What goes into the mix</h2>
+    <ul class="summary-list">
+        <li>
+            <span class="summary-label">From</span>
+            <span>
+                <a href="/base-list">{{ count(summary.source_playlists, "playlist", "playlists") }}</a>,
+                <a href="/base-list">{{ count(summary.source_tracks, "single track", "single tracks") }}</a>
+                {% if summary.liked_songs %}and your <a href="/base-list">{{ summary.liked_songs }} newest liked songs</a>{% else %}(liked songs are off){% endif %}
+            </span>
+        </li>
+        <li>
+            <span class="summary-label">Without</span>
+            <span>
+                <a href="/blacklist">{{ count(summary.blocked_tracks, "blocked track", "blocked tracks") }}</a>
+                and
+                <a href="/blacklist">{{ count(summary.blocked_playlists, "blocked playlist", "blocked playlists") }}</a>
+            </span>
+        </li>
+        <li>
+            <span class="summary-label">Written to</span>
+            <span>
+                {% if summary.default_target %}
+                <a href="/targets">{{ summary.default_target.playlist_name or summary.default_target.spotify_playlist_id }}</a>
+                {% else %}
+                <a href="/targets">no playlist chosen</a>
+                {% endif %}
+            </span>
+        </li>
+    </ul>
+    <p class="text-muted text-small">The mix is shuffled. Nothing is written to Spotify until you confirm the preview.</p>
+</div>
+
+<div class="card">
+    <form hx-post="/api/generate/preview"
+          hx-target="#generation-result"
+          hx-swap="innerHTML">
+
+        {% if summary.targets|length == 1 %}
+        <input type="hidden" name="target_id" value="{{ summary.targets[0].id }}">
+        {% elif summary.targets %}
+        <div class="form-group">
+            <label for="target-select">Write to</label>
+            <select id="target-select" name="target_id" class="form-input">
+                {% for t in summary.targets %}
+                <option value="{{ t.id }}" {% if t.is_default %}selected{% endif %}>
+                    {{ t.playlist_name or t.spotify_playlist_id }}{% if t.is_default %} (default){% endif %}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+
+        <details class="advanced">
+            <summary>Advanced</summary>
+            <div class="two-col">
+                <div class="form-group">
+                    <label for="max-tracks">Maximum number of tracks</label>
+                    <input type="number" id="max-tracks" name="max_tracks" class="form-input"
+                           placeholder="No limit" min="1">
+                </div>
+                <div class="form-group">
+                    <label for="max-minutes">Maximum length in minutes</label>
+                    <input type="number" id="max-minutes" name="max_minutes" class="form-input"
+                           placeholder="No limit" min="1">
+                </div>
+            </div>
+            <div class="two-col">
+                <div class="form-group">
+                    <label for="discovery-mode">Add new music</label>
+                    <select id="discovery-mode" name="discovery_mode" class="form-input">
+                        <option value="">No, only my own music</option>
+                        <option value="percentage">Yes, as a percentage of the mix</option>
+                        <option value="fixed">Yes, a fixed number of tracks</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="discovery-value">How much new music</label>
+                    <input type="number" id="discovery-value" name="discovery_value" class="form-input"
+                           placeholder="Percentage or number of tracks" min="1" step="1">
+                </div>
+            </div>
+            <p class="text-muted text-small">New music comes from Spotify recommendations based on your tracks. Limits cut the shuffled mix after the new music is added.</p>
+        </details>
+
+        <button type="submit" class="btn btn-primary btn-lg" {% if not summary.ready %}disabled{% endif %}>Preview mix</button>
+    </form>
+</div>
+
+<div id="generation-result"></div>
 {% endblock %}

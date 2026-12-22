@@ -1,5 +1,3 @@
-from unittest.mock import AsyncMock, MagicMock, patch
-
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +8,7 @@ from playlist_generator.models.history import GenerationHistory, GenerationHisto
 from playlist_generator.models.user import User
 from playlist_generator.services import generation as gen
 from playlist_generator.services.generation import GenerationResult, TrackInfo, _apply_limits
+from tests.fake_spotify import FakeSpotify, api_track
 
 
 # ── Unit tests for _apply_limits ─────────────────────
@@ -53,212 +52,240 @@ def test_apply_limits_empty():
 
 
 # ── Integration tests for the generation pipeline ────
+#
+# These use FakeSpotify (dependency injection), not mocks or patches.
 
-@pytest.mark.asyncio
-async def test_preview_basic(db_session: AsyncSession, sample_user: User):
-    """Preview with base tracks, no discovery, no limits."""
-    # Add base tracks to DB
-    for i in range(5):
-        db_session.add(BaseTrack(
-            user_id=sample_user.id,
+
+async def add_base_tracks(db: AsyncSession, user: User, count: int, duration_ms: int = 200_000) -> None:
+    for i in range(count):
+        db.add(BaseTrack(
+            user_id=user.id,
             spotify_track_id=f"track_{i}",
             track_name=f"Track {i}",
             artist_name="Artist",
-            duration_ms=200_000,
+            duration_ms=duration_ms,
         ))
-    await db_session.commit()
+    await db.commit()
 
-    mock_spotify = MagicMock()
 
-    with patch.object(gen, "asyncio") as mock_asyncio:
-        mock_asyncio.to_thread = AsyncMock()
+@pytest.mark.asyncio
+async def test_preview_basic(db_session: AsyncSession, sample_user: User):
+    await add_base_tracks(db_session, sample_user, 5)
 
-        result = await gen.preview(
-            user_id=sample_user.id,
-            spotify=mock_spotify,
-            db=db_session,
-        )
+    result = await gen.preview(user_id=sample_user.id, spotify=FakeSpotify(), db=db_session)
 
     assert len(result.tracks) == 5
     assert result.discovery_count == 0
     assert result.total_duration_ms == 1_000_000
+    assert result.source_count == 5
+    assert result.blocked_count == 0
+    assert result.limited_count == 0
+    assert result.warnings == []
 
 
 @pytest.mark.asyncio
 async def test_preview_filters_blacklisted(db_session: AsyncSession, sample_user: User):
-    """Blacklisted tracks should be excluded from the result."""
-    for i in range(5):
-        db_session.add(BaseTrack(
-            user_id=sample_user.id,
-            spotify_track_id=f"track_{i}",
-            track_name=f"Track {i}",
-            duration_ms=180_000,
-        ))
-    # Blacklist 2 of them
-    db_session.add(BlacklistTrack(
-        user_id=sample_user.id, spotify_track_id="track_1"
-    ))
-    db_session.add(BlacklistTrack(
-        user_id=sample_user.id, spotify_track_id="track_3"
-    ))
+    await add_base_tracks(db_session, sample_user, 5)
+    db_session.add(BlacklistTrack(user_id=sample_user.id, spotify_track_id="track_1"))
+    db_session.add(BlacklistTrack(user_id=sample_user.id, spotify_track_id="track_3"))
     await db_session.commit()
 
-    mock_spotify = MagicMock()
+    result = await gen.preview(user_id=sample_user.id, spotify=FakeSpotify(), db=db_session)
 
-    with patch.object(gen, "asyncio") as mock_asyncio:
-        mock_asyncio.to_thread = AsyncMock()
-
-        result = await gen.preview(
-            user_id=sample_user.id,
-            spotify=mock_spotify,
-            db=db_session,
-        )
-
-    assert len(result.tracks) == 3
     track_ids = {t.spotify_id for t in result.tracks}
+    assert len(result.tracks) == 3
     assert "track_1" not in track_ids
     assert "track_3" not in track_ids
+    assert result.source_count == 5
+    assert result.blocked_count == 2
+
+
+@pytest.mark.asyncio
+async def test_preview_blacklisted_playlist_blocks_its_tracks(db_session: AsyncSession, sample_user: User):
+    await add_base_tracks(db_session, sample_user, 3)
+    db_session.add(BlacklistPlaylist(
+        user_id=sample_user.id, spotify_playlist_id="bad_pl", playlist_name="Bad"
+    ))
+    await db_session.commit()
+    spotify = FakeSpotify(playlists={"bad_pl": [api_track("track_0")]})
+
+    result = await gen.preview(user_id=sample_user.id, spotify=spotify, db=db_session)
+
+    assert {t.spotify_id for t in result.tracks} == {"track_1", "track_2"}
+    assert result.blocked_count == 1
 
 
 @pytest.mark.asyncio
 async def test_preview_with_max_tracks(db_session: AsyncSession, sample_user: User):
-    for i in range(10):
-        db_session.add(BaseTrack(
-            user_id=sample_user.id,
-            spotify_track_id=f"track_{i}",
-            duration_ms=200_000,
-        ))
-    await db_session.commit()
+    await add_base_tracks(db_session, sample_user, 10)
 
-    mock_spotify = MagicMock()
-
-    with patch.object(gen, "asyncio") as mock_asyncio:
-        mock_asyncio.to_thread = AsyncMock()
-
-        result = await gen.preview(
-            user_id=sample_user.id,
-            spotify=mock_spotify,
-            db=db_session,
-            max_tracks=3,
-        )
+    result = await gen.preview(
+        user_id=sample_user.id, spotify=FakeSpotify(), db=db_session, max_tracks=3
+    )
 
     assert len(result.tracks) == 3
+    assert result.limited_count == 7
 
 
 @pytest.mark.asyncio
 async def test_preview_with_discovery(db_session: AsyncSession, sample_user: User):
-    """Discovery should add recommended tracks."""
-    for i in range(5):
-        db_session.add(BaseTrack(
-            user_id=sample_user.id,
-            spotify_track_id=f"track_{i}",
-            track_name=f"Track {i}",
-            duration_ms=200_000,
-        ))
-    await db_session.commit()
+    await add_base_tracks(db_session, sample_user, 5)
+    spotify = FakeSpotify(recommendations=[api_track(f"rec_{i}", artist="DJ") for i in range(3)])
 
-    mock_spotify = MagicMock()
-    recommendation_result = {
-        "tracks": [
-            {"id": f"rec_{i}", "name": f"Rec {i}", "artists": [{"name": "DJ"}], "duration_ms": 180_000}
-            for i in range(3)
-        ]
-    }
+    result = await gen.preview(
+        user_id=sample_user.id, spotify=spotify, db=db_session,
+        discovery_mode="fixed", discovery_value=3,
+    )
 
-    call_count = 0
-
-    async def mock_to_thread(fn, *args, **kwargs):
-        nonlocal call_count
-        call_count += 1
-        if fn == mock_spotify.recommendations:
-            return recommendation_result
-        # For _fetch_playlist_tracks calls — not applicable here
-        return {"items": [], "next": None}
-
-    with patch.object(gen, "asyncio") as mock_asyncio:
-        mock_asyncio.to_thread = mock_to_thread
-
-        result = await gen.preview(
-            user_id=sample_user.id,
-            spotify=mock_spotify,
-            db=db_session,
-            discovery_mode="fixed",
-            discovery_value=3,
-        )
-
-    # Should have base (5) + discovery (3) = 8 tracks
     assert len(result.tracks) == 8
     assert result.discovery_count == 3
+    assert result.warnings == []
+
+
+@pytest.mark.asyncio
+async def test_preview_discovery_failure_is_reported_as_warning(db_session: AsyncSession, sample_user: User):
+    await add_base_tracks(db_session, sample_user, 5)
+    spotify = FakeSpotify(recommendations_error=RuntimeError("403 Forbidden"))
+
+    result = await gen.preview(
+        user_id=sample_user.id, spotify=spotify, db=db_session,
+        discovery_mode="fixed", discovery_value=3,
+    )
+
+    assert len(result.tracks) == 5
+    assert result.discovery_count == 0
+    assert len(result.warnings) == 1
+    assert "iscovery" in result.warnings[0]
+
+
+@pytest.mark.asyncio
+async def test_preview_discovery_returning_nothing_is_reported(db_session: AsyncSession, sample_user: User):
+    await add_base_tracks(db_session, sample_user, 5)
+
+    result = await gen.preview(
+        user_id=sample_user.id, spotify=FakeSpotify(), db=db_session,
+        discovery_mode="fixed", discovery_value=3,
+    )
+
+    assert result.discovery_count == 0
+    assert len(result.warnings) == 1
 
 
 @pytest.mark.asyncio
 async def test_preview_deduplicates(db_session: AsyncSession, sample_user: User):
-    """Same track in base list and playlist should only appear once."""
-    # Add a track directly
     db_session.add(BaseTrack(
-        user_id=sample_user.id,
-        spotify_track_id="shared_track",
-        track_name="Shared",
-        duration_ms=180_000,
+        user_id=sample_user.id, spotify_track_id="shared_track",
+        track_name="Shared", duration_ms=180_000,
     ))
-    # Add a playlist that also contains "shared_track"
     db_session.add(BasePlaylist(
-        user_id=sample_user.id,
-        spotify_playlist_id="pl_with_shared",
-        playlist_name="Has Shared",
+        user_id=sample_user.id, spotify_playlist_id="pl_with_shared", playlist_name="Has Shared",
     ))
     await db_session.commit()
+    spotify = FakeSpotify(playlists={
+        "pl_with_shared": [api_track("shared_track"), api_track("unique_track")],
+    })
 
-    mock_spotify = MagicMock()
+    result = await gen.preview(user_id=sample_user.id, spotify=spotify, db=db_session)
 
-    async def mock_to_thread(fn, *args, **kwargs):
-        # Return playlist_tracks response with the same track
-        return {
-            "items": [
-                {"track": {"id": "shared_track", "name": "Shared", "artists": [], "duration_ms": 180_000}},
-                {"track": {"id": "unique_track", "name": "Unique", "artists": [], "duration_ms": 200_000}},
-            ],
-            "next": None,
-        }
-
-    with patch.object(gen, "asyncio") as mock_asyncio:
-        mock_asyncio.to_thread = mock_to_thread
-
-        result = await gen.preview(
-            user_id=sample_user.id,
-            spotify=mock_spotify,
-            db=db_session,
-        )
-
-    # shared_track appears once (from base), unique_track from playlist
+    assert {t.spotify_id for t in result.tracks} == {"shared_track", "unique_track"}
     assert len(result.tracks) == 2
-    track_ids = {t.spotify_id for t in result.tracks}
-    assert "shared_track" in track_ids
-    assert "unique_track" in track_ids
 
 
 @pytest.mark.asyncio
 async def test_preview_empty_base_list(db_session: AsyncSession, sample_user: User):
-    """Empty base list should produce empty result."""
-    mock_spotify = MagicMock()
-
-    with patch.object(gen, "asyncio") as mock_asyncio:
-        mock_asyncio.to_thread = AsyncMock()
-        result = await gen.preview(
-            user_id=sample_user.id,
-            spotify=mock_spotify,
-            db=db_session,
-        )
+    result = await gen.preview(user_id=sample_user.id, spotify=FakeSpotify(), db=db_session)
 
     assert len(result.tracks) == 0
     assert result.total_duration_ms == 0
+
+
+@pytest.mark.asyncio
+async def test_preview_failed_source_playlist_is_reported(db_session: AsyncSession, sample_user: User):
+    await add_base_tracks(db_session, sample_user, 2)
+    db_session.add(BasePlaylist(
+        user_id=sample_user.id, spotify_playlist_id="broken_pl", playlist_name="Broken one",
+    ))
+    await db_session.commit()
+    spotify = FakeSpotify(failing_playlists={"broken_pl"})
+
+    result = await gen.preview(user_id=sample_user.id, spotify=spotify, db=db_session)
+
+    assert len(result.tracks) == 2
+    assert len(result.warnings) == 1
+    assert "Broken one" in result.warnings[0]
+
+
+@pytest.mark.asyncio
+async def test_preview_failed_blacklist_playlist_is_reported(db_session: AsyncSession, sample_user: User):
+    await add_base_tracks(db_session, sample_user, 2)
+    db_session.add(BlacklistPlaylist(
+        user_id=sample_user.id, spotify_playlist_id="broken_bl", playlist_name="Broken block",
+    ))
+    await db_session.commit()
+    spotify = FakeSpotify(failing_playlists={"broken_bl"})
+
+    result = await gen.preview(user_id=sample_user.id, spotify=spotify, db=db_session)
+
+    assert len(result.tracks) == 2
+    assert len(result.warnings) == 1
+    assert "Broken block" in result.warnings[0]
+
+
+# ── liked songs as a source ───────────────────────────
+
+@pytest.mark.asyncio
+async def test_preview_includes_newest_liked_songs(db_session: AsyncSession, sample_user: User):
+    sample_user.liked_songs_count = 2
+    await db_session.commit()
+    spotify = FakeSpotify(liked=[api_track(f"liked_{i}") for i in range(10)])
+
+    result = await gen.preview(user_id=sample_user.id, spotify=spotify, db=db_session)
+
+    assert {t.spotify_id for t in result.tracks} == {"liked_0", "liked_1"}
+    assert result.liked_count == 2
+    assert spotify.liked_limits == [2]
+
+
+@pytest.mark.asyncio
+async def test_preview_liked_songs_off_does_not_call_spotify(db_session: AsyncSession, sample_user: User):
+    sample_user.liked_songs_count = 0
+    await db_session.commit()
+    spotify = FakeSpotify(liked=[api_track("liked_0")])
+
+    result = await gen.preview(user_id=sample_user.id, spotify=spotify, db=db_session)
+
+    assert result.tracks == []
+    assert result.liked_count == 0
+    assert spotify.liked_limits == []
+
+
+@pytest.mark.asyncio
+async def test_preview_liked_songs_are_deduplicated_against_sources(db_session: AsyncSession, sample_user: User):
+    await add_base_tracks(db_session, sample_user, 1)
+    spotify = FakeSpotify(liked=[api_track("track_0"), api_track("liked_1")])
+
+    result = await gen.preview(user_id=sample_user.id, spotify=spotify, db=db_session)
+
+    assert len(result.tracks) == 2
+    assert result.liked_count == 1
+
+
+@pytest.mark.asyncio
+async def test_preview_liked_songs_failure_is_reported(db_session: AsyncSession, sample_user: User):
+    await add_base_tracks(db_session, sample_user, 2)
+    spotify = FakeSpotify(liked_error=RuntimeError("scope missing"))
+
+    result = await gen.preview(user_id=sample_user.id, spotify=spotify, db=db_session)
+
+    assert len(result.tracks) == 2
+    assert len(result.warnings) == 1
+    assert "iked" in result.warnings[0]
 
 
 # ── write_tracks: writes exactly what was passed in, no re-generation ────
 
 @pytest.mark.asyncio
 async def test_write_tracks_writes_exact_track_list(db_session: AsyncSession, sample_user: User):
-    """write_tracks must push the exact tracks given, not re-run generation."""
     tracks = [
         TrackInfo("track_a", "Song A", "Artist A", 200_000),
         TrackInfo("track_b", "Song B", "Artist B", 180_000, is_discovery=True),
@@ -268,30 +295,23 @@ async def test_write_tracks_writes_exact_track_list(db_session: AsyncSession, sa
         total_duration_ms=sum(t.duration_ms for t in tracks),
         discovery_count=1,
     )
-    mock_spotify = MagicMock()
+    spotify = FakeSpotify()
 
-    with patch.object(gen, "asyncio") as mock_asyncio:
-        mock_asyncio.to_thread = AsyncMock()
-        written = await gen.write_tracks(
-            user_id=sample_user.id,
-            target_playlist_id="playlist_xyz",
-            target_playlist_name="My Mix",
-            spotify=mock_spotify,
-            db=db_session,
-            result=result,
-            max_tracks=10,
-            discovery_mode="fixed",
-            discovery_value=1,
-        )
+    written = await gen.write_tracks(
+        user_id=sample_user.id,
+        target_playlist_id="playlist_xyz",
+        target_playlist_name="My Mix",
+        spotify=spotify,
+        db=db_session,
+        result=result,
+        max_tracks=10,
+        discovery_mode="fixed",
+        discovery_value=1,
+    )
 
     assert written is result
-    calls = mock_asyncio.to_thread.call_args_list
-    assert calls[0].args == (mock_spotify.playlist_replace_items, "playlist_xyz", [])
-    assert calls[1].args == (
-        mock_spotify.playlist_add_items,
-        "playlist_xyz",
-        ["spotify:track:track_a", "spotify:track:track_b"],
-    )
+    assert spotify.replaced == [("playlist_xyz", [])]
+    assert spotify.added == [("playlist_xyz", ["spotify:track:track_a", "spotify:track:track_b"])]
 
     history = (await db_session.execute(select(GenerationHistory))).scalar_one()
     assert history.target_playlist_id == "playlist_xyz"
@@ -309,21 +329,29 @@ async def test_write_tracks_writes_exact_track_list(db_session: AsyncSession, sa
 
 
 @pytest.mark.asyncio
+async def test_write_tracks_chunks_at_100(db_session: AsyncSession, sample_user: User):
+    tracks = [TrackInfo(f"t{i}", f"S{i}", "A", 1000) for i in range(250)]
+    result = GenerationResult(tracks=tracks, total_duration_ms=250_000, discovery_count=0)
+    spotify = FakeSpotify()
+
+    await gen.write_tracks(
+        user_id=sample_user.id, target_playlist_id="pl", target_playlist_name=None,
+        spotify=spotify, db=db_session, result=result,
+    )
+
+    assert [len(uris) for _, uris in spotify.added] == [100, 100, 50]
+
+
+@pytest.mark.asyncio
 async def test_write_tracks_empty_list_does_not_touch_spotify(db_session: AsyncSession, sample_user: User):
-    """An empty track list should not clear the playlist or write history."""
     result = GenerationResult(tracks=[], total_duration_ms=0, discovery_count=0)
-    mock_spotify = MagicMock()
+    spotify = FakeSpotify()
 
-    with patch.object(gen, "asyncio") as mock_asyncio:
-        mock_asyncio.to_thread = AsyncMock()
-        await gen.write_tracks(
-            user_id=sample_user.id,
-            target_playlist_id="playlist_xyz",
-            target_playlist_name="My Mix",
-            spotify=mock_spotify,
-            db=db_session,
-            result=result,
-        )
-        mock_asyncio.to_thread.assert_not_called()
+    await gen.write_tracks(
+        user_id=sample_user.id, target_playlist_id="playlist_xyz", target_playlist_name="My Mix",
+        spotify=spotify, db=db_session, result=result,
+    )
 
+    assert spotify.replaced == []
+    assert spotify.added == []
     assert (await db_session.execute(select(GenerationHistory))).first() is None

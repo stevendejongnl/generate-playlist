@@ -3,14 +3,12 @@
 
 {% block content %}
 <h1>Blacklist</h1>
-<p class="text-muted" style="margin-bottom: 1.5rem;">Tracks and playlists here will never appear in your generated mix.</p>
+<p class="text-muted" style="margin-bottom: 1.5rem;">Tracks and playlists here never appear in your mix. Tracks you skip a lot are suggested on <a href="/skips">Skips</a>.</p>
 
-<!-- Tracks section -->
-<div class="two-col" style="margin-bottom: 2rem;">
+<div class="two-col">
     <div class="card">
-        <h2>Find Tracks to Block</h2>
+        <h2>Block something</h2>
 
-        <!-- Search -->
         <div class="search-inline">
             <input type="text" id="bl-search" class="form-input" placeholder="Search tracks..."
                    hx-get="/api/spotify/search?type=track&action=add-blacklist"
@@ -22,51 +20,29 @@
 
         <div class="browse-tabs">
             <button class="browse-tab active"
+                    hx-get="/api/spotify/my-playlists?action=add-blacklist"
+                    hx-target="#browse-panel"
+                    hx-swap="innerHTML"
+                    onclick="document.querySelectorAll('.browse-tabs .browse-tab').forEach(b=>b.classList.remove('active')); this.classList.add('active')">
+                Whole playlist
+            </button>
+            <button class="browse-tab"
                     hx-get="/api/spotify/my-playlists?action=browse-tracks"
                     hx-target="#browse-panel"
                     hx-swap="innerHTML"
                     onclick="document.querySelectorAll('.browse-tabs .browse-tab').forEach(b=>b.classList.remove('active')); this.classList.add('active')">
-                From Playlist
+                Track from a playlist
             </button>
             <button class="browse-tab"
                     hx-get="/api/spotify/my-tracks?source=liked&action=add-blacklist"
                     hx-target="#browse-panel"
                     hx-swap="innerHTML"
                     onclick="document.querySelectorAll('.browse-tabs .browse-tab').forEach(b=>b.classList.remove('active')); this.classList.add('active')">
-                Liked Tracks
+                Liked tracks
             </button>
         </div>
 
         <div class="browse-panel" id="browse-panel"
-             hx-get="/api/spotify/my-playlists?action=browse-tracks"
-             hx-trigger="load"
-             hx-swap="innerHTML">
-            <div class="empty-state"><span class="spinner"></span></div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h2>Blocked Tracks</h2>
-        <div id="blacklist-track-list">
-            {% for item in tracks %}
-            {% with delete_url="/api/blacklist/tracks/" + item.id %}
-            {% include "partials/track_row.html" %}
-            {% endwith %}
-            {% endfor %}
-            {% if not tracks %}
-            <div class="empty-state">
-                <p>No blocked tracks.</p>
-            </div>
-            {% endif %}
-        </div>
-    </div>
-</div>
-
-<!-- Playlists section -->
-<div class="two-col">
-    <div class="card">
-        <h2>Block Entire Playlists</h2>
-        <div class="browse-panel"
              hx-get="/api/spotify/my-playlists?action=add-blacklist"
              hx-trigger="load"
              hx-swap="innerHTML">
@@ -75,7 +51,9 @@
     </div>
 
     <div class="card">
-        <h2>Blocked Playlists</h2>
+        <h2>Blocked</h2>
+
+        <h3>Playlists</h3>
         <div id="blacklist-playlist-list">
             {% for item in playlists %}
             {% with delete_url="/api/blacklist/playlists/" + item.id %}
@@ -83,9 +61,19 @@
             {% endwith %}
             {% endfor %}
             {% if not playlists %}
-            <div class="empty-state">
-                <p>No blocked playlists.</p>
-            </div>
+            <div class="empty-state"><p>No blocked playlists.</p></div>
+            {% endif %}
+        </div>
+
+        <h3 style="margin-top: 1.5rem;">Tracks</h3>
+        <div id="blacklist-track-list">
+            {% for item in tracks %}
+            {% with delete_url="/api/blacklist/tracks/" + item.id %}
+            {% include "partials/track_row.html" %}
+            {% endwith %}
+            {% endfor %}
+            {% if not tracks %}
+            <div class="empty-state"><p>No blocked tracks.</p></div>
             {% endif %}
         </div>
     </div>

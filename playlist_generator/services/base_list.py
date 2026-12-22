@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from playlist_generator.models.base_list import BaseTrack, BasePlaylist
+from playlist_generator.models.user import User
 
 logger = logging.getLogger(__name__)
 
@@ -158,3 +159,13 @@ async def delete_playlist(user_id: str, playlist_db_id: str, db: AsyncSession) -
     await db.delete(playlist)
     await db.commit()
     return True
+
+
+MAX_LIKED_SONGS = 200
+
+
+async def set_liked_songs_count(user: User, value: int, db: AsyncSession) -> int:
+    """Set how many newest liked songs feed the mix. 0 turns it off. Returns the stored value."""
+    user.liked_songs_count = max(0, min(value, MAX_LIKED_SONGS))
+    await db.commit()
+    return user.liked_songs_count

@@ -78,3 +78,17 @@ async def delete_playlist(
 ) -> Response:
     await base_list_service.delete_playlist(user.id, playlist_id, db)
     return HTMLResponse("")
+
+
+@router.post("/liked-count")
+async def set_liked_count(
+    liked_songs_count: Annotated[int, Form()],
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    stored = await base_list_service.set_liked_songs_count(user, liked_songs_count, db)
+    message = (
+        "Liked songs are not used." if stored == 0
+        else f"The {stored} newest liked songs will be part of your mix."
+    )
+    return HTMLResponse(f'<div class="alert alert-success" data-auto-dismiss>{message}</div>')

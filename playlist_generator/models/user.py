@@ -1,7 +1,7 @@
 import uuid
 import time
 
-from sqlalchemy import String, Float, Text
+from sqlalchemy import String, Float, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from playlist_generator.database import Base
@@ -25,6 +25,11 @@ class User(Base):
     refresh_token: Mapped[str] = mapped_column(Text, nullable=False)
     token_expires_at: Mapped[float] = mapped_column(Float, nullable=False)
     token_scopes: Mapped[str | None] = mapped_column(Text)
+
+    # How many of the newest liked songs feed the mix. 0 turns it off.
+    liked_songs_count: Mapped[int] = mapped_column(
+        Integer, default=30, server_default="30", nullable=False
+    )
 
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
     updated_at: Mapped[float] = mapped_column(Float, default=time.time, onupdate=time.time)

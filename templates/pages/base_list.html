@@ -2,14 +2,52 @@
 {% block title %}Sources — {% endblock %}
 
 {% block content %}
-<h1>Source Tracks &amp; Playlists</h1>
-<p class="text-muted" style="margin-bottom: 1.5rem;">These are the tracks and playlists that feed your generated mix.</p>
+<h1>Sources</h1>
+<p class="text-muted" style="margin-bottom: 1.5rem;">Everything here feeds your mix. The mix is shuffled, minus your blacklist.</p>
 
-<!-- Playlists section -->
-<div class="two-col" style="margin-bottom: 2rem;">
+<div class="card">
+    <h2>Liked songs</h2>
+    <form class="inline-form"
+          hx-post="/api/base-list/liked-count"
+          hx-target="#liked-result"
+          hx-swap="innerHTML">
+        <label for="liked-count">Include my newest</label>
+        <input type="number" id="liked-count" name="liked_songs_count" class="form-input"
+               min="0" max="200" value="{{ user.liked_songs_count }}">
+        <span>liked songs</span>
+        <button type="submit" class="btn btn-secondary">Save</button>
+    </form>
+    <p class="text-muted text-small">Set 0 to leave liked songs out.</p>
+    <div id="liked-result"></div>
+</div>
+
+<div class="two-col">
     <div class="card">
-        <h2>Browse Playlists</h2>
-        <div class="browse-panel"
+        <h2>Add a source</h2>
+        <div class="browse-tabs">
+            <button class="browse-tab active"
+                    hx-get="/api/spotify/my-playlists?action=add-source"
+                    hx-target="#browse-panel"
+                    hx-swap="innerHTML"
+                    onclick="document.querySelectorAll('.browse-tabs .browse-tab').forEach(b=>b.classList.remove('active')); this.classList.add('active')">
+                Playlists
+            </button>
+            <button class="browse-tab"
+                    hx-get="/api/spotify/my-tracks?source=liked&action=add-source"
+                    hx-target="#browse-panel"
+                    hx-swap="innerHTML"
+                    onclick="document.querySelectorAll('.browse-tabs .browse-tab').forEach(b=>b.classList.remove('active')); this.classList.add('active')">
+                Liked tracks
+            </button>
+            <button class="browse-tab"
+                    hx-get="/api/spotify/my-tracks?source=top&action=add-source"
+                    hx-target="#browse-panel"
+                    hx-swap="innerHTML"
+                    onclick="document.querySelectorAll('.browse-tabs .browse-tab').forEach(b=>b.classList.remove('active')); this.classList.add('active')">
+                Top tracks
+            </button>
+        </div>
+        <div class="browse-panel" id="browse-panel"
              hx-get="/api/spotify/my-playlists?action=add-source"
              hx-trigger="load"
              hx-swap="innerHTML">
@@ -18,7 +56,9 @@
     </div>
 
     <div class="card">
-        <h2>Source Playlists</h2>
+        <h2>Your sources</h2>
+
+        <h3>Playlists</h3>
         <div id="playlist-list">
             {% for item in playlists %}
             {% with delete_url="/api/base-list/playlists/" + item.id %}
@@ -26,44 +66,11 @@
             {% endwith %}
             {% endfor %}
             {% if not playlists %}
-            <div class="empty-state">
-                <p>No source playlists yet.</p>
-            </div>
+            <div class="empty-state"><p>No source playlists yet.</p></div>
             {% endif %}
         </div>
-    </div>
-</div>
 
-<!-- Tracks section -->
-<div class="two-col">
-    <div class="card">
-        <h2>Browse Tracks</h2>
-        <div class="browse-tabs">
-            <button class="browse-tab active"
-                    hx-get="/api/spotify/my-tracks?source=liked&action=add-source"
-                    hx-target="#track-browse"
-                    hx-swap="innerHTML"
-                    onclick="document.querySelectorAll('.browse-tabs .browse-tab').forEach(b=>b.classList.remove('active')); this.classList.add('active')">
-                Liked
-            </button>
-            <button class="browse-tab"
-                    hx-get="/api/spotify/my-tracks?source=top&action=add-source"
-                    hx-target="#track-browse"
-                    hx-swap="innerHTML"
-                    onclick="document.querySelectorAll('.browse-tabs .browse-tab').forEach(b=>b.classList.remove('active')); this.classList.add('active')">
-                Top Tracks
-            </button>
-        </div>
-        <div class="browse-panel" id="track-browse"
-             hx-get="/api/spotify/my-tracks?source=liked&action=add-source"
-             hx-trigger="load"
-             hx-swap="innerHTML">
-            <div class="empty-state"><span class="spinner"></span></div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h2>Source Tracks</h2>
+        <h3 style="margin-top: 1.5rem;">Single tracks</h3>
         <div id="track-list">
             {% for item in tracks %}
             {% with delete_url="/api/base-list/tracks/" + item.id %}
@@ -71,9 +78,7 @@
             {% endwith %}
             {% endfor %}
             {% if not tracks %}
-            <div class="empty-state">
-                <p>No source tracks yet.</p>
-            </div>
+            <div class="empty-state"><p>No single tracks yet.</p></div>
             {% endif %}
         </div>
     </div>

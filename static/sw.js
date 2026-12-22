@@ -1,6 +1,6 @@
-const CACHE_NAME = "playlist-generator-shell-v1";
+const CACHE_NAME = "playlist-generator-shell-v2";
 
-const SHELL_PATHS = ["/", "/base-list", "/blacklist", "/targets", "/generate", "/cover-image", "/skips", "/profile"];
+const SHELL_PATHS = ["/", "/base-list", "/blacklist", "/targets", "/cover-image", "/skips", "/profile"];
 
 function isCacheable(url) {
   if (url.origin !== self.location.origin) return false;

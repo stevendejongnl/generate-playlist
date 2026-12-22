@@ -17,8 +17,8 @@ npm run build        # Production bundle → static/js/app.iife.js
 npm run dev          # Watch mode
 
 # Tests
-uv run pytest        # Python tests (54 tests, async)
-npm test             # TypeScript tests (6 tests, vitest)
+uv run pytest        # Python tests (async, fake Spotify client in tests/fake_spotify.py, no mocks)
+npm test             # TypeScript tests (vitest)
 npm run typecheck    # TypeScript type checking
 
 # Database migrations
@@ -62,11 +62,12 @@ playlist_generator/
         spotify_auth.py  — OAuth flow, token refresh, client factory
         base_list.py     — Source tracks/playlists CRUD
         blacklist.py     — Blocked tracks/playlists CRUD
-        generation.py    — Core: collect → filter → discover → limit → write
+        generation.py    — Core: collect (sources + liked songs) → filter → discover → limit → write; reports counts and warnings
+        summary.py       — Counts for the home page ("what goes into the mix")
         cover_image.py   — PIL image gen + OpenAI DALL-E (optional)
     routers/             — HTTP route handlers
         auth.py          — /login, /callback, /logout
-        pages.py         — SSR page routes (Jinja2)
+        pages.py         — SSR page routes (Jinja2). Home (/) is the generator; /generate redirects to it
         base_list.py     — CRUD API (HTMX partials)
         blacklist.py     — CRUD API (HTMX partials)
         targets.py       — CRUD API (HTMX partials)
@@ -81,7 +82,7 @@ frontend/src/            — TypeScript source (Vite build)
 
 templates/               — Jinja2 templates
     layouts/base.html    — Dark theme shell with nav
-    pages/               — Full page templates (9 pages)
+    pages/               — Full page templates (dashboard.html is the home/generate page)
     partials/            — HTMX fragment templates
 
 static/                  — CSS, built JS, fonts
@@ -95,7 +96,9 @@ tests/                   — pytest (async) + vitest
 - **Tokens**: Fernet-encrypted in SQLite. Auto-refreshed via `get_spotify` dependency.
 - **HTMX**: API routes return HTML partials, swapped into the page without full reload.
 - **Async bridge**: `asyncio.to_thread()` wraps synchronous spotipy calls.
-- **Generation**: collect base tracks → blacklist filter → discovery → shuffle → limits → write.
+- **Generation**: collect base tracks (+ newest N liked songs, `users.liked_songs_count`, default 30) → blacklist filter → discovery → shuffle → limits → write. Failures (broken playlist, liked songs, discovery) become `GenerationResult.warnings`, shown in the preview, never only logged.
+- **Nav**: Generate, Sources, Blacklist, Targets, Skips, profile. Cover art and History are linked from the profile page.
+- **Tests**: inject `FakeSpotify` (tests/fake_spotify.py) and use FastAPI `dependency_overrides`; do not patch or mock.
 
 ### Database
 
