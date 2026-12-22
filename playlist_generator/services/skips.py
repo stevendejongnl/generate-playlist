@@ -178,6 +178,8 @@ async def sync_play_history(
         else:
             consecutive_empty = 0
 
+    await cache_service.backfill_names(user_id, spotify, db)
+
     logger.info(
         "Sync complete: %d new plays for user %s across %d pages fetched",
         new_count, user_id, pages_fetched,
@@ -202,7 +204,7 @@ async def get_play_history(
     tracks: list[PlayedTrack] = []
     for row in rows:
         # Get name/artist from track cache
-        cached = await cache_service.get_cached(row.spotify_track_id, db)
+        cached = await cache_service.get_known(row.spotify_track_id, db)
         tracks.append(PlayedTrack(
             spotify_id=row.spotify_track_id,
             name=cached.track_name if cached else row.spotify_track_id,
@@ -238,7 +240,7 @@ async def get_skip_summary(
     for row in rows:
         tid = row.spotify_track_id
         if tid not in summary:
-            cached = await cache_service.get_cached(tid, db)
+            cached = await cache_service.get_known(tid, db)
             summary[tid] = {
                 "name": cached.track_name if cached else tid,
                 "artist": cached.artist_name if cached else "",

@@ -23,6 +23,8 @@ class FakeSpotify:
         liked_error: Exception | None = None,
         recommendations: list[dict] | None = None,
         recommendations_error: Exception | None = None,
+        known_tracks: list[dict] | None = None,
+        recently_played: list[dict] | None = None,
     ) -> None:
         self.playlists = playlists or {}
         self.failing_playlists = failing_playlists or set()
@@ -30,6 +32,9 @@ class FakeSpotify:
         self.liked_error = liked_error
         self.recommendation_tracks = recommendations or []
         self.recommendations_error = recommendations_error
+        self.known_tracks = {t["id"]: t for t in known_tracks or []}
+        self.recent_items = recently_played or []
+        self.tracks_requests: list[list[str]] = []
         self.liked_limits: list[int] = []
         self.replaced: list[tuple[str, list[str]]] = []
         self.added: list[tuple[str, list[str]]] = []
@@ -53,6 +58,13 @@ class FakeSpotify:
         if self.recommendations_error:
             raise self.recommendations_error
         return {"tracks": self.recommendation_tracks[:limit]}
+
+    def tracks(self, track_ids: list[str]) -> dict:
+        self.tracks_requests.append(list(track_ids))
+        return {"tracks": [self.known_tracks.get(track_id) for track_id in track_ids]}
+
+    def current_user_recently_played(self, limit: int = 50, before: int | None = None) -> dict:
+        return {"items": self.recent_items if before is None else []}
 
     def playlist_replace_items(self, playlist_id: str, items: list[str]) -> None:
         self.replaced.append((playlist_id, items))
