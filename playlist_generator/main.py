@@ -10,7 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import HTMLResponse
 
 from playlist_generator.config import settings
-from playlist_generator.database import engine, Base
+from playlist_generator.migrations import migrate_database
 from playlist_generator.routers import auth, pages, base_list, blacklist, targets, generation, cover_image, spotify_browse, skips, pwa
 
 logging.basicConfig(
@@ -57,10 +57,8 @@ skips.set_templates(templates)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create tables on startup (for dev/docker; production uses alembic)
     os.makedirs("data", exist_ok=True)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    await migrate_database(settings.DATABASE_URL)
     logger.info("Database ready. Startup complete.")
     yield
 

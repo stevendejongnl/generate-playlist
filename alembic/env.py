@@ -11,7 +11,9 @@ from playlist_generator.database import Base
 import playlist_generator.models  # noqa: F401 — registers all models with Base
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# A caller (see playlist_generator/migrations.py) can set the URL itself. The alembic CLI uses the settings.
+if config.get_main_option("sqlalchemy.url", "").startswith("driver://") or not config.get_main_option("sqlalchemy.url", ""):
+    config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
