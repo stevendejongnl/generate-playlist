@@ -1,3 +1,9 @@
+## [1.9.1](https://github.com/stevendejongnl/generate-playlist/compare/v1.9.0...v1.9.1) (2026-12-22)
+
+### Bug Fixes
+
+* run database migrations at startup ([895a2f7](https://github.com/stevendejongnl/generate-playlist/commit/895a2f7bd2300435e38ae07ee321f5cdb53816b5))
+
 ## [1.9.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.8.0...v1.9.0) (2026-12-22)
 
 ### Features
