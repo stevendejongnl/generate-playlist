@@ -1,3 +1,9 @@
+## [1.9.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.8.0...v1.9.0) (2026-12-22)
+
+### Features
+
+* make the home page the generator and explain how the mix is built ([5615f9d](https://github.com/stevendejongnl/generate-playlist/commit/5615f9dd6b25f4d86cf9a1b53259a122a7fa20fc))
+
 ## [1.8.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.7.2...v1.8.0) (2026-08-28)
 
 ### Features
