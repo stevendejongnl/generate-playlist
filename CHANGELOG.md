@@ -1,3 +1,9 @@
+## [1.9.2](https://github.com/stevendejongnl/generate-playlist/compare/v1.9.1...v1.9.2) (2026-12-22)
+
+### Bug Fixes
+
+* show track names on the Skips page for old plays ([22f2ca3](https://github.com/stevendejongnl/generate-playlist/commit/22f2ca32bd9d150a300fa85fe4b45558ad6370cd))
+
 ## [1.9.1](https://github.com/stevendejongnl/generate-playlist/compare/v1.9.0...v1.9.1) (2026-12-22)
 
 ### Bug Fixes
