@@ -96,7 +96,7 @@ tests/                   — pytest (async) + vitest
 - **Tokens**: Fernet-encrypted in SQLite. Auto-refreshed via `get_spotify` dependency.
 - **HTMX**: API routes return HTML partials, swapped into the page without full reload.
 - **Async bridge**: `asyncio.to_thread()` wraps synchronous spotipy calls.
-- **Generation**: collect base tracks (+ newest N liked songs, `users.liked_songs_count`, default 30) → blacklist filter → discovery → shuffle → limits → write. Failures (broken playlist, liked songs, discovery) become `GenerationResult.warnings`, shown in the preview, never only logged.
+- **Generation**: collect base tracks (+ newest N liked songs, `users.liked_songs_count`, default 30) → blacklist filter → discovery (top tracks of artists in the mix; Spotify's recommendations call is closed for this app) → shuffle → limits → write. Failures (broken playlist, liked songs, discovery) become `GenerationResult.warnings`, shown in the preview, never only logged.
 - **Nav**: Generate, Sources, Blacklist, Targets, Skips, profile. Cover art and History are linked from the profile page.
 - **Tests**: inject `FakeSpotify` (tests/fake_spotify.py) and use FastAPI `dependency_overrides`; do not patch or mock.
 

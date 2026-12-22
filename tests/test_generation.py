@@ -127,40 +127,99 @@ async def test_preview_with_max_tracks(db_session: AsyncSession, sample_user: Us
     assert result.limited_count == 7
 
 
+async def add_playlist_source(db: AsyncSession, user: User, playlist_id: str = "pl1") -> None:
+    db.add(BasePlaylist(user_id=user.id, spotify_playlist_id=playlist_id, playlist_name="Mine"))
+    await db.commit()
+
+
 @pytest.mark.asyncio
 async def test_preview_with_discovery(db_session: AsyncSession, sample_user: User):
-    await add_base_tracks(db_session, sample_user, 5)
-    spotify = FakeSpotify(recommendations=[api_track(f"rec_{i}", artist="DJ") for i in range(3)])
+    await add_playlist_source(db_session, sample_user)
+    spotify = FakeSpotify(
+        playlists={"pl1": [api_track("own_1", artist="DJ")]},
+        artist_top_tracks={"artist_DJ": [api_track(f"new_{i}", artist="DJ") for i in range(5)]},
+    )
 
     result = await gen.preview(
         user_id=sample_user.id, spotify=spotify, db=db_session,
-        discovery_mode="fixed", discovery_value=3,
+        discovery_mode="fixed", discovery_value=2,
     )
 
-    assert len(result.tracks) == 8
-    assert result.discovery_count == 3
+    assert result.discovery_count == 2
+    assert len(result.tracks) == 3
     assert result.warnings == []
 
 
 @pytest.mark.asyncio
+async def test_discovery_skips_tracks_already_in_the_mix_and_blocked_tracks(db_session: AsyncSession, sample_user: User):
+    await add_playlist_source(db_session, sample_user)
+    db_session.add(BlacklistTrack(user_id=sample_user.id, spotify_track_id="blocked"))
+    await db_session.commit()
+    spotify = FakeSpotify(
+        playlists={"pl1": [api_track("own_1", artist="DJ")]},
+        artist_top_tracks={"artist_DJ": [api_track("own_1", artist="DJ"), api_track("blocked", artist="DJ"), api_track("fresh", artist="DJ")]},
+    )
+
+    result = await gen.preview(
+        user_id=sample_user.id, spotify=spotify, db=db_session,
+        discovery_mode="fixed", discovery_value=5,
+    )
+
+    assert sorted(t.spotify_id for t in result.tracks if t.is_discovery) == ["fresh"]
+
+
+@pytest.mark.asyncio
+async def test_discovery_takes_at_most_two_tracks_per_artist(db_session: AsyncSession, sample_user: User):
+    await add_playlist_source(db_session, sample_user)
+    spotify = FakeSpotify(
+        playlists={"pl1": [api_track("own_1", artist="DJ")]},
+        artist_top_tracks={"artist_DJ": [api_track(f"new_{i}", artist="DJ") for i in range(8)]},
+    )
+
+    result = await gen.preview(
+        user_id=sample_user.id, spotify=spotify, db=db_session,
+        discovery_mode="fixed", discovery_value=6,
+    )
+
+    assert result.discovery_count == 2
+    assert len(spotify.artist_lookups) == 1
+
+
+@pytest.mark.asyncio
 async def test_preview_discovery_failure_is_reported_as_warning(db_session: AsyncSession, sample_user: User):
-    await add_base_tracks(db_session, sample_user, 5)
-    spotify = FakeSpotify(recommendations_error=RuntimeError("403 Forbidden"))
+    await add_playlist_source(db_session, sample_user)
+    spotify = FakeSpotify(
+        playlists={"pl1": [api_track("own_1")]},
+        artist_top_tracks_error=RuntimeError("403 Forbidden"),
+    )
 
     result = await gen.preview(
         user_id=sample_user.id, spotify=spotify, db=db_session,
         discovery_mode="fixed", discovery_value=3,
     )
 
-    assert len(result.tracks) == 5
+    assert len(result.tracks) == 1
     assert result.discovery_count == 0
     assert len(result.warnings) == 1
-    assert "iscovery" in result.warnings[0]
+    assert "Discovery failed" in result.warnings[0]
 
 
 @pytest.mark.asyncio
-async def test_preview_discovery_returning_nothing_is_reported(db_session: AsyncSession, sample_user: User):
-    await add_base_tracks(db_session, sample_user, 5)
+async def test_discovery_returning_nothing_is_reported(db_session: AsyncSession, sample_user: User):
+    await add_playlist_source(db_session, sample_user)
+
+    result = await gen.preview(
+        user_id=sample_user.id, spotify=FakeSpotify(playlists={"pl1": [api_track("own_1")]}), db=db_session,
+        discovery_mode="fixed", discovery_value=3,
+    )
+
+    assert result.discovery_count == 0
+    assert "no new tracks" in result.warnings[0]
+
+
+@pytest.mark.asyncio
+async def test_discovery_without_any_artist_is_explained(db_session: AsyncSession, sample_user: User):
+    await add_base_tracks(db_session, sample_user, 3)
 
     result = await gen.preview(
         user_id=sample_user.id, spotify=FakeSpotify(), db=db_session,
@@ -168,7 +227,7 @@ async def test_preview_discovery_returning_nothing_is_reported(db_session: Async
     )
 
     assert result.discovery_count == 0
-    assert len(result.warnings) == 1
+    assert "needs artists" in result.warnings[0]
 
 
 @pytest.mark.asyncio

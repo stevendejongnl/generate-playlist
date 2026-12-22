@@ -5,11 +5,14 @@ No mocking or patching: the services receive it as their `spotify` argument.
 """
 
 
-def api_track(track_id: str, name: str | None = None, artist: str = "Artist", duration_ms: int = 200_000) -> dict:
+def api_track(
+    track_id: str, name: str | None = None, artist: str = "Artist", duration_ms: int = 200_000,
+    artist_id: str | None = None,
+) -> dict:
     return {
         "id": track_id,
         "name": name or track_id,
-        "artists": [{"name": artist}],
+        "artists": [{"name": artist, "id": artist_id or f"artist_{artist}"}],
         "duration_ms": duration_ms,
     }
 
@@ -21,8 +24,8 @@ class FakeSpotify:
         failing_playlists: set[str] | None = None,
         liked: list[dict] | None = None,
         liked_error: Exception | None = None,
-        recommendations: list[dict] | None = None,
-        recommendations_error: Exception | None = None,
+        artist_top_tracks: dict[str, list[dict]] | None = None,
+        artist_top_tracks_error: Exception | None = None,
         known_tracks: list[dict] | None = None,
         recently_played: list[dict] | None = None,
     ) -> None:
@@ -30,8 +33,9 @@ class FakeSpotify:
         self.failing_playlists = failing_playlists or set()
         self.liked = liked or []
         self.liked_error = liked_error
-        self.recommendation_tracks = recommendations or []
-        self.recommendations_error = recommendations_error
+        self.artist_tracks = artist_top_tracks or {}
+        self.artist_top_tracks_error = artist_top_tracks_error
+        self.artist_lookups: list[str] = []
         self.known_tracks = {t["id"]: t for t in known_tracks or []}
         self.recent_items = recently_played or []
         self.tracks_requests: list[list[str]] = []
@@ -54,10 +58,11 @@ class FakeSpotify:
         self.liked_limits.append(limit)
         return {"items": [{"track": t} for t in self.liked[:limit]], "next": None}
 
-    def recommendations(self, seed_tracks: list[str], limit: int = 20) -> dict:
-        if self.recommendations_error:
-            raise self.recommendations_error
-        return {"tracks": self.recommendation_tracks[:limit]}
+    def artist_top_tracks(self, artist_id: str, country: str = "US") -> dict:
+        if self.artist_top_tracks_error:
+            raise self.artist_top_tracks_error
+        self.artist_lookups.append(artist_id)
+        return {"tracks": self.artist_tracks.get(artist_id, [])}
 
     def tracks(self, track_ids: list[str]) -> dict:
         self.tracks_requests.append(list(track_ids))

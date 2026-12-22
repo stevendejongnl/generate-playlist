@@ -14,7 +14,7 @@ The result is deduplicated and shuffled. The preview shows how many tracks each 
 
 ![Home and preview](docs/screenshots/after-preview.png)
 
-Under **Advanced** you can set a maximum number of tracks or minutes, and add new music (Spotify recommendations) as a percentage or a fixed number.
+Under **Advanced** you can set a maximum number of tracks or minutes, and add new music as a percentage or a fixed number. New music is popular tracks (at most 2 per artist) by artists in your playlists and liked songs that are not in the mix yet. Spotify closed its recommendations feature for most apps, so this does not use it.
 
 ## Features
 
@@ -22,7 +22,7 @@ Under **Advanced** you can set a maximum number of tracks or minutes, and add ne
 - **Sources**: playlists, single tracks, and your newest liked songs
 - **Blacklist**: block tracks or entire playlists from ever appearing
 - **Preview, then push**: see the exact mix and any warnings before it is written
-- **Discovery**: optionally add Spotify recommendations (percentage or fixed count)
+- **Discovery**: optionally add popular tracks by artists already in your mix (percentage or fixed count)
 - **Limits**: set max tracks and/or max minutes
 - **Skips**: find tracks you skip and block them with one click
 - **Cover art and History**: under your name in the menu (profile page)

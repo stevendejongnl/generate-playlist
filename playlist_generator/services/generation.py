@@ -23,6 +23,7 @@ class TrackInfo:
     artist: str
     duration_ms: int
     is_discovery: bool = False
+    artist_ids: tuple[str, ...] = ()
 
 
 @dataclass
@@ -73,6 +74,7 @@ def _track_from_api(track: dict, is_discovery: bool = False) -> TrackInfo:
         artist=", ".join(a["name"] for a in artists),
         duration_ms=track.get("duration_ms", 0),
         is_discovery=is_discovery,
+        artist_ids=tuple(a["id"] for a in artists if a.get("id")),
     )
 
 
@@ -186,50 +188,61 @@ async def _build_blacklist_set(
     return blocked, warnings
 
 
-async def _get_recommendations(
+DISCOVERY_MARKET = "NL"
+DISCOVERY_TRACKS_PER_ARTIST = 2
+DISCOVERY_MAX_ARTIST_LOOKUPS = 40
+
+
+def _artists_in_pool(pool: list[TrackInfo]) -> list[str]:
+    artist_ids = {artist_id for track in pool for artist_id in track.artist_ids}
+    shuffled = list(artist_ids)
+    random.shuffle(shuffled)
+    return shuffled
+
+
+async def _get_artist_tracks(
     seed_pool: list[TrackInfo],
     blacklist: set[str],
     count: int,
     spotify: spotipy.Spotify,
 ) -> tuple[list[TrackInfo], list[str]]:
-    """Get discovery tracks via Spotify's recommendations API.
+    """Get discovery tracks: popular tracks by artists in the mix that are not in the mix yet.
 
+    Spotify closed its recommendations call for most apps, so this uses artist top tracks.
     Returns (tracks, warnings). A failing or empty answer is reported, not hidden."""
     if not seed_pool or count <= 0:
         return [], []
 
+    artist_ids = _artists_in_pool(seed_pool)
+    if not artist_ids:
+        return [], [
+            "Discovery needs artists from your playlists or liked songs. "
+            "Tracks added one by one have none, so there was nothing to look up."
+        ]
+
     discovery: list[TrackInfo] = []
-    existing_ids = {t.spotify_id for t in seed_pool} | blacklist
-    attempts = 0
-    max_attempts = math.ceil(count / 20) + 2  # Extra attempts for filtered-out tracks
+    taken = {t.spotify_id for t in seed_pool} | blacklist
 
-    while len(discovery) < count and attempts < max_attempts:
-        attempts += 1
-        seeds = random.sample(seed_pool, min(5, len(seed_pool)))
-        remaining = count - len(discovery)
-
+    for artist_id in artist_ids[:DISCOVERY_MAX_ARTIST_LOOKUPS]:
+        if len(discovery) >= count:
+            break
         try:
-            result = await asyncio.to_thread(
-                spotify.recommendations,
-                seed_tracks=[s.spotify_id for s in seeds],
-                limit=min(remaining, 100),
-            )
+            result = await asyncio.to_thread(spotify.artist_top_tracks, artist_id, DISCOVERY_MARKET)
         except Exception:
-            logger.warning("Recommendations call failed (attempt %d)", attempts, exc_info=True)
+            logger.warning("Artist top tracks call failed for %s", artist_id, exc_info=True)
             return discovery, [
-                "Discovery failed: Spotify refused the recommendations request. "
-                "Spotify has closed this feature for many apps."
+                "Discovery failed: Spotify refused the request for tracks by artists in your mix."
             ]
-        for t in result.get("tracks", []):
-            tid = t.get("id")
-            if tid and tid not in existing_ids:
-                existing_ids.add(tid)
-                discovery.append(_track_from_api(t, is_discovery=True))
-                if len(discovery) >= count:
-                    break
+        fresh = [t for t in result.get("tracks", []) if t.get("id") and t["id"] not in taken]
+        random.shuffle(fresh)
+        for track in fresh[:DISCOVERY_TRACKS_PER_ARTIST]:
+            if len(discovery) >= count:
+                break
+            taken.add(track["id"])
+            discovery.append(_track_from_api(track, is_discovery=True))
 
     if not discovery:
-        return [], ["Discovery found no new tracks. Spotify returned nothing that is not already in your mix."]
+        return [], ["Discovery found no new tracks. The artists in your mix have nothing that is not in it already."]
     return discovery, []
 
 
@@ -279,7 +292,7 @@ async def preview(
             discovery_count = max(1, int(len(filtered) * discovery_value / 100))
         else:  # fixed
             discovery_count = int(discovery_value)
-        discovery_tracks, discovery_warnings = await _get_recommendations(
+        discovery_tracks, discovery_warnings = await _get_artist_tracks(
             filtered, blacklist, discovery_count, spotify
         )
         warnings.extend(discovery_warnings)
