@@ -1,3 +1,9 @@
+## [1.10.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.9.3...v1.10.0) (2026-12-22)
+
+### Features
+
+* build discovery on artist top tracks ([e8b9e03](https://github.com/stevendejongnl/generate-playlist/commit/e8b9e036ac1e50d322168c0a7ea96e7d5dac1db1))
+
 ## [1.9.3](https://github.com/stevendejongnl/generate-playlist/compare/v1.9.2...v1.9.3) (2026-12-22)
 
 ### Bug Fixes
