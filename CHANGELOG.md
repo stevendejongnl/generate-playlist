@@ -1,3 +1,9 @@
+## [1.12.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.11.0...v1.12.0) (2026-12-23)
+
+### Features
+
+* sync play history in the background ([47ce69f](https://github.com/stevendejongnl/generate-playlist/commit/47ce69f071da3afc848a11173198a1020118a483))
+
 ## [1.11.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.10.1...v1.11.0) (2026-12-23)
 
 ### Features
