@@ -24,7 +24,7 @@
         <h2>Frequently Skipped</h2>
         <div class="browse-panel" id="skipped-panel"
              hx-get="/api/skips/detect"
-             hx-trigger="load"
+             hx-trigger="load, history-synced from:body"
              hx-swap="innerHTML">
             <div class="empty-state"><span class="spinner"></span> Syncing &amp; analyzing...</div>
         </div>
@@ -34,7 +34,7 @@
         <h2>Recent Play History</h2>
         <div class="browse-panel"
              hx-get="/api/skips/history"
-             hx-trigger="load"
+             hx-trigger="history-loaded from:body"
              hx-swap="innerHTML">
             <div class="empty-state"><span class="spinner"></span> Loading history...</div>
         </div>

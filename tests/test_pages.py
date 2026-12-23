@@ -225,3 +225,14 @@ async def test_blocking_a_track_by_id_adds_it_to_the_blacklist(client, db_sessio
     assert response.status_code == 200
     rows = (await db_session.execute(select(BlacklistTrack).where(BlacklistTrack.user_id == sample_user.id))).scalars().all()
     assert [row.spotify_track_id for row in rows] == ["skipme"]
+
+
+@pytest.mark.asyncio
+async def test_skips_page_loads_history_only_after_the_sync(client: httpx.AsyncClient):
+    page = await client.get("/skips")
+    detect = await client.get("/api/skips/detect")
+    sync = await client.post("/api/skips/sync")
+
+    assert 'hx-trigger="history-loaded from:body"' in page.text
+    assert detect.headers["HX-Trigger"] == "history-loaded"
+    assert sync.headers["HX-Trigger"] == "history-synced"

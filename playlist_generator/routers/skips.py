@@ -38,7 +38,8 @@ async def sync_history(
         f'<div class="alert alert-success" data-auto-dismiss>'
         f"Synced {new_count} new plays. Total: {stats['total_plays']} plays, "
         f"{stats['total_skips']} skips in your history."
-        f"</div>"
+        f"</div>",
+        headers={"HX-Trigger": "history-synced"},
     )
 
 
@@ -58,6 +59,7 @@ async def detect_skips(
     return templates.TemplateResponse(
         request, "partials/skipped_tracks.html",
         {"skipped": skipped, "stats": stats},
+        headers={"HX-Trigger": "history-loaded"},
     )
 
 
