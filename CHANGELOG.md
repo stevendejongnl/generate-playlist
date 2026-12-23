@@ -1,3 +1,9 @@
+## [1.10.1](https://github.com/stevendejongnl/generate-playlist/compare/v1.10.0...v1.10.1) (2026-12-23)
+
+### Bug Fixes
+
+* load play history after the sync on the Skips page ([b5d206a](https://github.com/stevendejongnl/generate-playlist/commit/b5d206a4fedfe26974f4e266294c6dc1fd10bb2a))
+
 ## [1.10.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.9.3...v1.10.0) (2026-12-22)
 
 ### Features
