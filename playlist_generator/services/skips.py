@@ -18,6 +18,8 @@ from playlist_generator.services import track_cache as cache_service
 
 logger = logging.getLogger(__name__)
 
+sync_lock = asyncio.Lock()
+
 SKIP_THRESHOLD_PCT = 0.40
 MIN_PLAY_SECONDS = 30
 
@@ -64,6 +66,17 @@ def _calculate_play_durations(raw: list[dict]) -> list[dict]:
 
 
 async def sync_play_history(
+    user_id: str,
+    spotify: spotipy.Spotify,
+    db: AsyncSession,
+    pages: int = 1,
+) -> int:
+    """Sync one user at a time, so the page and the timer never insert the same plays twice."""
+    async with sync_lock:
+        return await fetch_and_store_plays(user_id, spotify, db, pages)
+
+
+async def fetch_and_store_plays(
     user_id: str,
     spotify: spotipy.Spotify,
     db: AsyncSession,

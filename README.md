@@ -24,7 +24,7 @@ Under **Advanced** you can set a maximum number of tracks or minutes, and add ne
 - **Preview, then push**: see the exact mix and any warnings before it is written
 - **Discovery**: optionally add popular tracks by artists already in your mix (percentage or fixed count)
 - **Limits**: set max tracks and/or max minutes
-- **Skips**: one play log with skips marked and filter chips (All, Skipped, Blocked); block a track with one click
+- **Skips**: one play log with skips marked and filter chips (All, Skipped, Blocked); block a track with one click. Play history syncs in the background every 30 minutes (`SYNC_INTERVAL_MINUTES`, 0 turns it off)
 - **Cover art and History**: under your name in the menu (profile page)
 
 ![Sources](docs/screenshots/after-sources.png)

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -10,7 +11,10 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import HTMLResponse
 
 from playlist_generator.config import settings
+from playlist_generator.database import async_session_factory
 from playlist_generator.migrations import migrate_database
+from playlist_generator.services.background_sync import run_sync_loop
+from playlist_generator.services.spotify_auth import get_spotify_client
 from playlist_generator.routers import auth, pages, base_list, blacklist, targets, generation, cover_image, spotify_browse, skips, pwa
 
 logging.basicConfig(
@@ -55,12 +59,23 @@ spotify_browse.set_templates(templates)
 skips.set_templates(templates)
 
 
+def start_background_sync() -> asyncio.Task | None:
+    if settings.SYNC_INTERVAL_MINUTES <= 0:
+        return None
+    return asyncio.create_task(
+        run_sync_loop(settings.SYNC_INTERVAL_MINUTES * 60, async_session_factory, get_spotify_client)
+    )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     os.makedirs("data", exist_ok=True)
     await migrate_database(settings.DATABASE_URL)
     logger.info("Database ready. Startup complete.")
+    sync_task = start_background_sync()
     yield
+    if sync_task:
+        sync_task.cancel()
 
 
 app = FastAPI(lifespan=lifespan)

@@ -40,6 +40,7 @@ SPOTIFY_REDIRECT_URI=http://localhost:5000/callback
 SECRET_KEY=...                          # Session signing key
 ENCRYPTION_KEY=...                      # Fernet key (generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
 DATABASE_URL=sqlite+aiosqlite:///./data/playlist_generator.db
+SYNC_INTERVAL_MINUTES=30                # Optional: background play-history sync, 0 turns it off
 OPENAI_API_KEY=...                      # Optional: for AI cover art and smart discovery
 ```
 
@@ -64,6 +65,7 @@ playlist_generator/
         blacklist.py     — Blocked tracks/playlists CRUD
         generation.py    — Core: collect (sources + liked songs) → filter → discover → limit → write; reports counts and warnings
         summary.py       — Counts for the home page ("what goes into the mix")
+        background_sync.py — Timer that syncs every user's play history (SYNC_INTERVAL_MINUTES)
         cover_image.py   — PIL image gen + OpenAI DALL-E (optional)
     routers/             — HTTP route handlers
         auth.py          — /login, /callback, /logout

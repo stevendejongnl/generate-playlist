@@ -26,6 +26,9 @@ class Settings(BaseSettings):
         "user-read-currently-playing"
     )
 
+    # Minutes between background syncs of play history. 0 turns it off.
+    SYNC_INTERVAL_MINUTES: int = 30
+
     # Optional: OpenAI for enhanced features (cover art, smart discovery, name generation)
     OPENAI_API_KEY: str = ""
 
