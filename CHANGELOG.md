@@ -1,3 +1,9 @@
+## [1.13.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.12.0...v1.13.0) (2026-12-23)
+
+### Features
+
+* show and log all times in Europe/Amsterdam, 24 hour ([60e27e9](https://github.com/stevendejongnl/generate-playlist/commit/60e27e9a51e9152897377da22d1407180d1eeb66))
+
 ## [1.12.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.11.0...v1.12.0) (2026-12-23)
 
 ### Features
