@@ -2,7 +2,6 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
@@ -13,10 +12,12 @@ from starlette.responses import HTMLResponse
 from playlist_generator.config import settings
 from playlist_generator.database import async_session_factory
 from playlist_generator.migrations import migrate_database
+from playlist_generator.timefmt import to_amsterdam, use_amsterdam_in_logs
 from playlist_generator.services.background_sync import run_sync_loop
 from playlist_generator.services.spotify_auth import get_spotify_client
 from playlist_generator.routers import auth, pages, base_list, blacklist, targets, generation, cover_image, spotify_browse, skips, pwa
 
+use_amsterdam_in_logs()
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -40,14 +41,8 @@ def _get_version() -> str:
         return "dev"
 
 
-def _format_timestamp(value: float) -> str:
-    """Convert a unix timestamp to a human-readable string."""
-    dt = datetime.fromtimestamp(value, tz=timezone.utc)
-    return dt.strftime("%Y-%m-%d %H:%M")
-
-
 APP_VERSION = _get_version()
-templates.env.filters["timestamp"] = _format_timestamp
+templates.env.filters["amsterdam"] = to_amsterdam
 templates.env.globals["app_version"] = APP_VERSION
 pages.set_templates(templates)
 base_list.set_templates(templates)

@@ -54,6 +54,7 @@ Multi-user FastAPI app. Spotify OAuth is the account system (no passwords). Data
 playlist_generator/
     main.py              — App factory, lifespan, middleware, router mounts
     config.py            — pydantic-settings config from .env
+    timefmt.py           — All displayed and logged times are Europe/Amsterdam, 24 hour
     database.py          — Async SQLAlchemy engine + session factory
     encryption.py        — Fernet encrypt/decrypt for Spotify tokens
     dependencies.py      — FastAPI Depends: get_db, get_current_user, get_spotify

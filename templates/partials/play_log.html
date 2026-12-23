@@ -2,7 +2,7 @@
 <div class="stats-row">
     <div class="stat-tile"><strong>{{ stats.total_plays }}</strong><span>plays tracked</span></div>
     <div class="stat-tile"><strong>{{ stats.total_skips }}</strong><span>skips detected</span></div>
-    <div class="stat-tile"><strong>{{ last_play[:16] | replace('T', ' ') if last_play else '-' }}</strong><span>last play (UTC)</span></div>
+    <div class="stat-tile"><strong>{{ last_play | amsterdam }}</strong><span>last play</span></div>
 </div>
 <div class="chips">
     {% for name, label in [("all", "All"), ("skipped", "Skipped"), ("blocked", "Blocked")] %}
@@ -19,7 +19,7 @@
         <div class="browse-title">{{ t.name }}</div>
         <div class="browse-subtitle">
             {{ t.artist }} &middot;
-            <span class="text-dim">{{ t.played_at[:16] | replace('T', ' ') }}</span>
+            <span class="text-dim">{{ t.played_at | amsterdam }}</span>
             {% if t.actual_play_ms is not none %}
             &middot; played {{ t.actual_play_ms // 1000 }}s of {{ t.duration_ms // 1000 }}s ({{ (t.play_percentage * 100) | int }}%)
             {% endif %}
