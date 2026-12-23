@@ -1,3 +1,9 @@
+## [1.11.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.10.1...v1.11.0) (2026-12-23)
+
+### Features
+
+* show one filterable play log on the Skipped Tracks page ([a3b3274](https://github.com/stevendejongnl/generate-playlist/commit/a3b3274a8aa891d05a816080832fa51f97ac98ce))
+
 ## [1.10.1](https://github.com/stevendejongnl/generate-playlist/compare/v1.10.0...v1.10.1) (2026-12-23)
 
 ### Bug Fixes
