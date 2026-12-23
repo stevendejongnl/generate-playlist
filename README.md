@@ -24,10 +24,12 @@ Under **Advanced** you can set a maximum number of tracks or minutes, and add ne
 - **Preview, then push**: see the exact mix and any warnings before it is written
 - **Discovery**: optionally add popular tracks by artists already in your mix (percentage or fixed count)
 - **Limits**: set max tracks and/or max minutes
-- **Skips**: find tracks you skip and block them with one click
+- **Skips**: one play log with skips marked and filter chips (All, Skipped, Blocked); block a track with one click
 - **Cover art and History**: under your name in the menu (profile page)
 
 ![Sources](docs/screenshots/after-sources.png)
+
+![Skipped Tracks](docs/screenshots/after-skips.png)
 
 ## Quick Start
 

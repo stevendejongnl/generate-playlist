@@ -194,22 +194,63 @@ async def test_blacklist_page_renders_single_add_panel(client):
     assert "Block something" in response.text
 
 
-@pytest.mark.asyncio
-async def test_block_button_on_skipped_track_points_at_nothing_missing(client, db_session, sample_user):
+async def add_play(db, user, track_id: str, name: str, skipped: bool) -> None:
     from playlist_generator.models.track_cache import PlayHistory, TrackCache
 
-    db_session.add(TrackCache(spotify_track_id="skipme", track_name="Skip Me", artist_name="A", duration_ms=1))
-    db_session.add(PlayHistory(
-        user_id=sample_user.id, spotify_track_id="skipme", played_at="2026-05-10T10:18:00Z",
-        actual_play_ms=1000, play_percentage=0.0, was_skipped=1,
+    db.add(TrackCache(spotify_track_id=track_id, track_name=name, artist_name="A", duration_ms=200000))
+    db.add(PlayHistory(
+        user_id=user.id, spotify_track_id=track_id, played_at=f"2026-05-10T10:{len(name):02d}:00Z",
+        actual_play_ms=1000 if skipped else 190000, play_percentage=0.0 if skipped else 0.95,
+        was_skipped=1 if skipped else 0,
     ))
-    await db_session.commit()
+    await db.commit()
 
-    response = await client.get("/api/skips/detect")
+
+@pytest.mark.asyncio
+async def test_skips_log_shows_only_skipped_by_default(client, db_session, sample_user):
+    await add_play(db_session, sample_user, "skipme", "Skip Me", skipped=True)
+    await add_play(db_session, sample_user, "keepme", "Keep Me Playing", skipped=False)
+
+    response = await client.get("/api/skips/log")
 
     assert "Skip Me" in response.text
+    assert "Keep Me Playing" not in response.text
     assert 'hx-post="/api/blacklist/tracks"' in response.text
-    assert "hx-target" not in response.text
+    assert "hx-target=\"#play-log\"" in response.text
+
+
+@pytest.mark.asyncio
+async def test_skips_log_all_filter_shows_every_play(client, db_session, sample_user):
+    await add_play(db_session, sample_user, "skipme", "Skip Me", skipped=True)
+    await add_play(db_session, sample_user, "keepme", "Keep Me Playing", skipped=False)
+
+    response = await client.get("/api/skips/log?filter=all")
+
+    assert "Skip Me" in response.text
+    assert "Keep Me Playing" in response.text
+
+
+@pytest.mark.asyncio
+async def test_skips_log_marks_blocked_tracks(client, db_session, sample_user):
+    from playlist_generator.models.blacklist import BlacklistTrack
+
+    await add_play(db_session, sample_user, "skipme", "Skip Me", skipped=True)
+    db_session.add(BlacklistTrack(user_id=sample_user.id, spotify_track_id="skipme"))
+    await db_session.commit()
+
+    blocked = await client.get("/api/skips/log?filter=blocked")
+    skipped = await client.get("/api/skips/log")
+
+    assert "Skip Me" in blocked.text
+    assert "disabled>Blocked" in skipped.text.replace("\n", "").replace("    ", "")
+
+
+@pytest.mark.asyncio
+async def test_skips_page_syncs_on_load(client: httpx.AsyncClient):
+    page = await client.get("/skips")
+
+    assert 'hx-get="/api/skips/log?sync=1"' in page.text
+    assert 'hx-trigger="load"' in page.text
 
 
 @pytest.mark.asyncio
@@ -225,14 +266,3 @@ async def test_blocking_a_track_by_id_adds_it_to_the_blacklist(client, db_sessio
     assert response.status_code == 200
     rows = (await db_session.execute(select(BlacklistTrack).where(BlacklistTrack.user_id == sample_user.id))).scalars().all()
     assert [row.spotify_track_id for row in rows] == ["skipme"]
-
-
-@pytest.mark.asyncio
-async def test_skips_page_loads_history_only_after_the_sync(client: httpx.AsyncClient):
-    page = await client.get("/skips")
-    detect = await client.get("/api/skips/detect")
-    sync = await client.post("/api/skips/sync")
-
-    assert 'hx-trigger="history-loaded from:body"' in page.text
-    assert detect.headers["HX-Trigger"] == "history-loaded"
-    assert sync.headers["HX-Trigger"] == "history-synced"
