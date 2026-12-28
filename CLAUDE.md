@@ -67,6 +67,7 @@ playlist_generator/
         generation.py    — Core: collect (sources + liked songs) → filter → discover → limit → write; reports counts and warnings
         summary.py       — Counts for the home page ("what goes into the mix")
         background_sync.py — Timer that syncs every user's play history (SYNC_INTERVAL_MINUTES)
+        history_import.py — Backfill play history from a Spotify Extended Streaming History zip (CLI: python -m playlist_generator.import_history)
         cover_image.py   — PIL image gen + OpenAI DALL-E (optional)
     routers/             — HTTP route handlers
         auth.py          — /login, /callback, /logout

@@ -48,6 +48,17 @@ cp .env.example .env   # fill in your Spotify credentials
 uv run uvicorn playlist_generator.main:app --port 5000 --reload
 ```
 
+## Backfill play history
+
+Spotify keeps only the last 50 plays in its API. To load older plays, request your "Extended streaming history" at spotify.com/account/privacy and run the importer on the zip:
+
+```bash
+uv run python -m playlist_generator.import_history --dry-run my_spotify_data.zip   # count only
+uv run python -m playlist_generator.import_history my_spotify_data.zip             # store
+```
+
+Add `--user <spotify_user_id>` when the database has more than one user. Podcast rows, plays of 0 ms and plays that are stored already are skipped, so you can run it again safely. Track lengths for plays that have no cached track are estimated from the longest full play.
+
 ## Tech Stack
 
 | Layer | Tech |

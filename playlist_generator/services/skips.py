@@ -36,6 +36,13 @@ class PlayedTrack:
     was_skipped: bool
 
 
+def is_skip(play_percentage: float, played_ms: int) -> bool:
+    """A play is a skip when it ended early: under 40% and 30 s, or under 15%."""
+    return (
+        play_percentage < SKIP_THRESHOLD_PCT and played_ms < MIN_PLAY_SECONDS * 1000
+    ) or play_percentage < 0.15
+
+
 def _calculate_play_durations(raw: list[dict]) -> list[dict]:
     """Given a chronologically sorted list of plays, calculate actual play time."""
     for i, entry in enumerate(raw):
@@ -53,12 +60,7 @@ def _calculate_play_durations(raw: list[dict]) -> list[dict]:
                     entry["actual_play_ms"] = gap_ms
                     if entry["duration_ms"] > 0:
                         entry["play_percentage"] = min(gap_ms / entry["duration_ms"], 1.0)
-                        entry["was_skipped"] = (
-                            entry["play_percentage"] < SKIP_THRESHOLD_PCT
-                            and gap_ms < MIN_PLAY_SECONDS * 1000
-                        ) or (
-                            entry["play_percentage"] < 0.15
-                        )
+                        entry["was_skipped"] = is_skip(entry["play_percentage"], gap_ms)
             except (ValueError, TypeError):
                 pass
 
