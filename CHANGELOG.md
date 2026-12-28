@@ -1,3 +1,9 @@
+## [1.14.1](https://github.com/stevendejongnl/generate-playlist/compare/v1.14.0...v1.14.1) (2026-12-28)
+
+### Bug Fixes
+
+* show plays without a known track length in the play log ([04869a6](https://github.com/stevendejongnl/generate-playlist/commit/04869a600571dcdcb897b97fbce6a6b487af78ce))
+
 ## [1.14.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.13.0...v1.14.0) (2026-12-28)
 
 ### Features
