@@ -20,12 +20,14 @@
         <div class="browse-subtitle">
             {{ t.artist }} &middot;
             <span class="text-dim">{{ t.played_at | amsterdam }}</span>
-            {% if t.actual_play_ms is not none %}
+            {% if t.actual_play_ms is not none and t.play_percentage is not none and t.duration_ms %}
             &middot; played {{ t.actual_play_ms // 1000 }}s of {{ t.duration_ms // 1000 }}s ({{ (t.play_percentage * 100) | int }}%)
+            {% elif t.actual_play_ms is not none %}
+            &middot; played {{ t.actual_play_ms // 1000 }}s
             {% endif %}
         </div>
     </div>
-    {% if t.actual_play_ms is not none %}
+    {% if t.play_percentage is not none %}
     <div class="play-bar {% if t.was_skipped %}play-bar-skipped{% endif %}"><i style="width: {{ [t.play_percentage * 100, 100] | min }}%"></i></div>
     {% endif %}
     {% if t.spotify_id in blocked_ids %}

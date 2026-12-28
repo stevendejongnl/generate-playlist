@@ -9,6 +9,7 @@ from playlist_generator.dependencies import get_current_user, get_current_user_o
 from playlist_generator.main import app
 from playlist_generator.models.base_list import BasePlaylist, BaseTrack
 from playlist_generator.models.target import TargetPlaylist
+from playlist_generator.models.track_cache import PlayHistory, TrackCache
 from playlist_generator.models.user import User
 from tests.fake_spotify import FakeSpotify, api_track
 
@@ -266,3 +267,20 @@ async def test_blocking_a_track_by_id_adds_it_to_the_blacklist(client, db_sessio
     assert response.status_code == 200
     rows = (await db_session.execute(select(BlacklistTrack).where(BlacklistTrack.user_id == sample_user.id))).scalars().all()
     assert [row.spotify_track_id for row in rows] == ["skipme"]
+
+
+@pytest.mark.asyncio
+async def test_play_log_shows_imported_plays_that_have_no_track_length(client, db_session, sample_user):
+    db_session.add(PlayHistory(
+        user_id=sample_user.id, spotify_track_id="imp", played_at="2020-01-01T10:00:00Z",
+        actual_play_ms=4000, play_percentage=None, was_skipped=0,
+    ))
+    db_session.add(TrackCache(spotify_track_id="imp", track_name="Imported Song", artist_name="A", duration_ms=None))
+    await db_session.commit()
+
+    for name in ("all", "skipped", "blocked"):
+        response = await client.get(f"/api/skips/log?filter={name}")
+        assert response.status_code == 200
+    body = (await client.get("/api/skips/log?filter=all")).text
+    assert "Imported Song" in body
+    assert "played 4s" in body
