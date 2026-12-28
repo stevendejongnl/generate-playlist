@@ -1,3 +1,9 @@
+## [1.14.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.13.0...v1.14.0) (2026-12-28)
+
+### Features
+
+* backfill play history from a Spotify extended streaming history export ([e8060a1](https://github.com/stevendejongnl/generate-playlist/commit/e8060a14b83fb64a6a71ad45ec609443be175e8e))
+
 ## [1.13.0](https://github.com/stevendejongnl/generate-playlist/compare/v1.12.0...v1.13.0) (2026-12-23)
 
 ### Features
